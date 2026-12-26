@@ -55,7 +55,7 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
 import json
 memories=json.JSONDecoder().raw_decode((res/'Map/voice-memories/vm-data.js').read_text().split('window.TOTK_VM_DATA = ',1)[1])[0]
 markers=json.JSONDecoder().raw_decode((res/'Map/data/markers.js').read_text().split('window.TOTK_MARKERS = ',1)[1])[0]
-constructs=[str(m['id']) for m in markers if m.get('full','').startswith(('魔像-', '方块魔像-'))]
+constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
 assert constructs and memories
 (res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))
 shutil.copyfile('Sources/shared-marks.js',res/'Map/shared-marks.js')

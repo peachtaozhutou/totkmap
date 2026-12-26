@@ -24,6 +24,10 @@
   try { pending=JSON.parse(localStorage.getItem(queueKey) || '{}'); } catch {}
   const persist=()=>{try { localStorage.setItem(queueKey,JSON.stringify(pending)); } catch {}};
   const constructs = window.mapConstructIDs;
+  // Ignore queued numeric IDs that no longer participate in manual sync.
+  for (const id of Object.keys(pending)) {
+    if (/^\d+$/.test(id) && !constructs.includes(id)) delete pending[id];
+  }
   let seed=[];
   function mark(id, value) {
     pending[id]=!!value;

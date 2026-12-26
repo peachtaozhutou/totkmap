@@ -87,6 +87,8 @@ def markState(scope):
     if scope not in markStores:
         path = support / ('shared-marks-' + scope + '.json')
         data = json.loads(path.read_text()) if path.exists() else {'rev':0,'values':{}}
+        # Ignore marks saved by releases with a wider sync scope.
+        data['values'] = {k:v for k,v in data['values'].items() if k in markIDs}
         markStores[scope] = data
     return markStores[scope]
 

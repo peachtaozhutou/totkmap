@@ -13,8 +13,10 @@ phone = s.host('127.0.0.1',0)
 mem = 'vm_rauru_001'
 markers = json.JSONDecoder().raw_decode(
     (s.root/'data/markers.js').read_text().split('window.TOTK_MARKERS = ',1)[1])[0]
-constructs = {str(m['id']) for m in markers if m['cat'] in (198,212,253,254,255)}
-assert len(constructs)==93
+constructs = {str(m['id']) for m in markers if m['cat'] in (253,254,255)}
+flux = {str(m['id']) for m in markers if m['cat'] in (198,212)}
+save_map = json.JSONDecoder().raw_decode((s.root/'data/explore_save_map.js').read_text().split(' = ',1)[1])[0]
+assert len(constructs)==58 and len(flux)==35 and flux.issubset(save_map['bosses'])
 assert {k for k in json.loads((s.root/'shared-ids.json').read_text()) if k.isdigit()}==constructs
 
 def post(scope='original',token=s.sharing,status=200,**body):
@@ -25,6 +27,9 @@ def post(scope='original',token=s.sharing,status=200,**body):
     return json.loads(r.read())
 
 post(token='invalid',status=403)
+post(changes=dict.fromkeys(flux,True),status=400)
+(s.support/'shared-marks-original.json').write_text(json.dumps({'rev':1,'values':{'3013':True,'8771':True}}))
+assert post()['values']=={'8771':True}
 post(changes={'69':True},status=400)
 post(scope='quest',status=403)
 
@@ -55,7 +60,7 @@ setInterval(()=>{
 """.replace(b'CONSTRUCT_ID',construct.encode()).replace(b'PHONE',b'false' if self.local != reverse else b'true')
         return super().reply(body,code,mime,headers,cache)
 
-for construct,reverse in [('8771',False),('1998',True),('3013',False),('3013',True)]:
+for construct,reverse in [('8771',False),('1998',True),('1998',False),('8771',True)]:
     received=threading.Event()
     s.markStores.clear()
     s.support=Path(tmp.name)/(construct+str(reverse))
@@ -88,4 +93,4 @@ print('PASS shared marks')
 all_done = dict.fromkeys(constructs,True)
 assert post(changes=all_done)['values']=={mem:False,**all_done}
 assert not any(post(changes=dict.fromkeys(constructs,False))['values'].values())
-print('PASS all 93 construct markers')
+print('PASS 58 ordinary constructs, 35 Flux Constructs excluded and mapped to saves')

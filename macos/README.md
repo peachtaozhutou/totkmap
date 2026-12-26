@@ -18,6 +18,8 @@ open 王国地图.app
 3. 进入游戏后按 ⌘F 跟随，⌥⌘M 显示小地图。四龙实时数据过期后恢复静态轨迹。第二探索使用独立存档和地图标记，底图仍是原版。
 4. 存档同步默认关闭，开启后按最近存档刷新完成标记，可能覆盖手动进度。手机镜像仅在可信局域网使用，配对链接通过明文 HTTP 提供位置和导航控制。切换到第二探索后需重新配对。
 
+手机镜像页面在前台时，导航和「声之记忆」自动播报交给手机，Mac 小地图保持静音。关闭手机页面、切到后台或断线约 3 秒后，Mac 主地图恢复自动播报。停止共享会立即取消手机接管。
+
 ## 构建后测试
 
 在 macos 目录执行，下面的测试不需要真实游戏或存档。
@@ -25,9 +27,12 @@ open 王国地图.app
 ```sh
 python3 Tests/bridge_manager_test.py
 python3 Tests/quest_profiles.py
+python3 Tests/audio_route.py
 python3 Tests/check.py
 swiftc Tests/Web.swift -o out/webtest
 python3 Tests/dragons.py
 ```
+
+安装 Node.js 后，可用 `node Tests/audio_route.js` 验证主地图、小地图和手机的播报切换。
 
 真实存档解析可用 python3 Tests/check.py --save（需要 Node.js）。Tests/editions.py 依赖本机三款游戏和第二探索联动入口。

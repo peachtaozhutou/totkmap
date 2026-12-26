@@ -1,7 +1,7 @@
 """Local map, private game telemetry and explicitly paired mobile companions."""
 import http.server, ipaddress, json, math, mimetypes, os, secrets, socket, sys, threading, time
 from pathlib import Path
-from urllib.parse import urlsplit, unquote
+from urllib.parse import urlsplit, unquote, parse_qs
 
 root = Path(__file__).resolve().parent / "Map"
 support = Path.home() / "Library/Application Support/TOTKMapMac"
@@ -12,6 +12,7 @@ endpoint = support / "player.sock"
 secret = secrets.token_hex(24)
 last, goal, sharing, sync = None, None, None, False
 lan = None
+phoneAudioUntil = 0.0
 progress = None
 targetLock = threading.Lock()
 targetRev = 0
@@ -85,6 +86,7 @@ def snapshot(local):
     if local and sharing and sync:
         status['publishProgress'] = True
     if local:
+        status['phoneAudio'] = bool(sharing and time.monotonic() < phoneAudioUntil)
         f = latest()
         if f: status['progressGen'] = str(f[0])
     return status
@@ -170,7 +172,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not sync or not shared: return self.reply({},404)
             return self.reply(dict(shared[1],gen=shared[0]))
         if path=='/dragons': return self.reply(dragons())
-        if path=='/pos': return self.reply(snapshot(self.local))
+        if path=='/pos':
+            global phoneAudioUntil
+            if not self.local and parse_qs(urlsplit(self.path).query).get('phoneAudio') == ['1']:
+                phoneAudioUntil = time.monotonic() + 3
+            return self.reply(snapshot(self.local))
         if path=='/save' and self.local:
             f=latest()
             if f:
@@ -199,7 +205,8 @@ def host(address, port):
     return server
 def notify(**args): print(json.dumps(args),flush=True)
 def closeLAN():
-    global lan,sharing,progress
+    global lan,sharing,progress,phoneAudioUntil
+    phoneAudioUntil=0.0
     progress=None
     sharing=None
     if lan: lan.shutdown();lan.server_close();lan=None

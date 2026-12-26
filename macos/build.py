@@ -19,7 +19,7 @@ if not (res/'Map').exists():
 for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-layer.js']:
     s=Path('../app',rel).read_text()
     if rel=='index.html':
-        s=s.replace("if ('serviceWorker' in navigator)",'if (false)').replace('</body>','<script src="desktop.js"></script></body>')
+        s=s.replace("if ('serviceWorker' in navigator)",'if (false)').replace('</body>','<script src="audio-route.js"></script><script src="desktop.js"></script></body>')
     s=s.replace("'http://127.0.0.1:8766'","location.origin").replace("'http://127.0.0.1:8766/progress?", "'/progress?")
     if rel=='js/dragon-layer.js':
         # Drop expired markers even when freshness elapsed between two polls.
@@ -33,6 +33,9 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
     if rel=='js/live.js':
         s=s.replace("        lsSet(LS_FOLLOW, '1');","        if (!_sp.has('hud')) lsSet(LS_FOLLOW, '1');",1) if s.count("        lsSet(LS_FOLLOW, '1');")==1 else s.replace("follow = true;\n        lsSet(LS_FOLLOW, '1');","follow = true;\n        if (!_sp.has('hud')) lsSet(LS_FOLLOW, '1');")
     if rel == 'js/live.js':
+        assert s.count("'/pos?t=' + Date.now()")==3
+        s=s.replace("'/pos?t=' + Date.now()", "'/pos?t=' + Date.now() + window.mapAudioQuery()")
+        s=s.replace("pos.online = reachable;", "window.routeMapAudio(p); pos.online = reachable;")
         # Plug into the existing position poll and save decoder, without a second timer.
         for old,new in [
             ("if (p && typeof p.progressGen", "window.syncCompletion?.(p);\n    if (p && typeof p.progressGen"),
@@ -49,6 +52,7 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
             if s.count(old)!=1: raise RuntimeError('Unexpected live.js: '+old)
             s=s.replace(old,new)
     (res/'Map'/rel).write_text(s)
+shutil.copyfile('Sources/audio-route.js',res/'Map/audio-route.js')
 shutil.copyfile('Sources/desktop.js',res/'Map/desktop.js')
 shutil.copyfile('Sources/service.py',res/'service.py')
 version=re.search(r"var VERSION = 'TOTKMAP V([0-9.]+)'", (res/'Map/js/app.js').read_text())[1]

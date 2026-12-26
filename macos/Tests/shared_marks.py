@@ -11,7 +11,11 @@ s.localServer = s.host('127.0.0.1',0)
 s.sharing = secrets.token_hex(16)
 phone = s.host('127.0.0.1',0)
 mem = 'vm_rauru_001'
-hunter = '8771'
+markers = json.JSONDecoder().raw_decode(
+    (s.root/'data/markers.js').read_text().split('window.TOTK_MARKERS = ',1)[1])[0]
+constructs = {str(m['id']) for m in markers if m['cat'] in (198,212,253,254,255)}
+assert len(constructs)==93
+assert {k for k in json.loads((s.root/'shared-ids.json').read_text()) if k.isdigit()}==constructs
 
 def post(scope='original',token=s.sharing,status=200,**body):
     conn = http.client.HTTPConnection(*phone.server_address,timeout=3)
@@ -38,7 +42,7 @@ let stage=0;
 const mobile=PHONE;
 setInterval(()=>{
  if (!window.VoiceMemories?.getById('vm_rauru_001') || !window.TOTK?.state) return;
- const id='vm_rauru_001', h=8771, heard=VoiceMemories.isDone(id), done=!!TOTK.state.done[h];
+ const id='vm_rauru_001', h=CONSTRUCT_ID, heard=VoiceMemories.isDone(id), done=!!TOTK.state.done[h];
  if (mobile) {
    if (!stage) { stage++; VoiceMemories.setDone(id,true); }
    else if (stage===1 && done) { stage++; VoiceMemories.setDone(id,false); }
@@ -48,13 +52,13 @@ setInterval(()=>{
  }
 },150);
 })();
-""".replace(b'PHONE',b'false' if self.local != reverse else b'true')
+""".replace(b'CONSTRUCT_ID',construct.encode()).replace(b'PHONE',b'false' if self.local != reverse else b'true')
         return super().reply(body,code,mime,headers,cache)
 
-for reverse in (False,True):
+for construct,reverse in [('8771',False),('1998',True),('3013',False),('3013',True)]:
     received=threading.Event()
     s.markStores.clear()
-    s.support=Path(tmp.name)/str(reverse)
+    s.support=Path(tmp.name)/(construct+str(reverse))
     s.support.mkdir()
     clients=[]
     try:
@@ -65,18 +69,23 @@ for reverse in (False,True):
             p.stdin.write(f'http://127.0.0.1:{server.server_port}/pair/{token}\n')
             p.stdin.close()
         assert received.wait(14),s.markStores
-        assert s.markStores['original']=={'rev':4,'values':{mem:False,hunter:False}},s.markStores
+        assert s.markStores['original']=={'rev':4,'values':{mem:False,construct:False}},s.markStores
     finally:
         for p in clients:
             p.terminate()
             p.wait()
 s.markStores.clear()
 s.edition=1
-assert post(seed=[mem,hunter])['values']=={mem:False,hunter:False}
+assert post(seed=[mem,construct])['values']=={mem:False,construct:False}
 s.edition=3
 assert post('quest')['values']=={}
-assert post('quest',seed=[hunter])['values']=={hunter:True}
-assert post('quest',seed=[mem])['values']=={hunter:True,mem:True}
+assert post('quest',seed=[construct])['values']=={construct:True}
+assert post('quest',seed=[mem])['values']=={construct:True,mem:True}
 s.edition=2
-assert post()['values']=={mem:False,hunter:False}
+assert post()['values']=={mem:False,construct:False}
 print('PASS shared marks')
+
+all_done = dict.fromkeys(constructs,True)
+assert post(changes=all_done)['values']=={mem:False,**all_done}
+assert not any(post(changes=dict.fromkeys(constructs,False))['values'].values())
+print('PASS all 93 construct markers')

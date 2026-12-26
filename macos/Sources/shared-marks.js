@@ -23,7 +23,7 @@
   const queueKey=prefix+'pending';
   try { pending=JSON.parse(localStorage.getItem(queueKey) || '{}'); } catch {}
   const persist=()=>{try { localStorage.setItem(queueKey,JSON.stringify(pending)); } catch {}};
-  const hunters = window.mapHunterIDs;
+  const constructs = window.mapConstructIDs;
   let seed=[];
   function mark(id, value) {
     pending[id]=!!value;
@@ -37,8 +37,8 @@
       persist();
       sync();
     },
-    hunter(id,value) {
-      if (hunters.includes(String(id))) mark(String(id),value);
+    construct(id,value) {
+      if (constructs.includes(String(id))) mark(String(id),value);
     },
     poll(p) {
       if (p && p.marksRev !== undefined && (p.marksRev !== rev || Object.keys(pending).length)) sync();
@@ -61,7 +61,7 @@
       seed=[];
       const merged={...data.values,...pending};
       VoiceMemories.applyShared(merged);
-      TOTK_APP.applyHunters(hunters,merged);
+      TOTK_APP.applyConstructs(constructs,merged);
       rev=data.rev;
     } catch { retry=Date.now()+1500; }
     finally { busy=false; }
@@ -69,7 +69,7 @@
   }
   document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{
     seed=VoiceMemories.getData().filter(it=>VoiceMemories.isDone(it.id)).map(it=>it.id);
-    for (const id of hunters) if (TOTK.state.done[id]) seed.push(id);
+    seed.push(...TOTK_APP.manualConstructs(constructs));
     ready=true;
     sync();
   },0));

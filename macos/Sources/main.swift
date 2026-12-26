@@ -419,13 +419,13 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
             if getnameinfo(a,socklen_t(a.pointee.sa_len),&buf,socklen_t(buf.count),nil,0,NI_NUMERICHOST)==0 {ips.append(String(cString:buf))}
         }
         guard !ips.isEmpty else {message("没有局域网地址","请连接 Wi-Fi 或有线网络。");return}
-        let a=NSAlert();a.messageText="允许手机同步地图并控制导航？";a.informativeText="仅在信任的网络开启。局域网使用 HTTP，拥有配对链接的设备可查看位置、设置或取消 Mac 导航。声之记忆与猎人魔像标记会双向同步，取消和重置也会同步。开启存档同步后，还会共享存档进度。"
+        let a=NSAlert();a.messageText="允许手机同步地图并控制导航？";a.informativeText="仅在信任的网络开启。局域网使用 HTTP，拥有配对链接的设备可查看位置、设置或取消 Mac 导航。声之记忆与所有魔像（含方块魔像）标记会双向同步，取消和重置也会同步。开启存档同步后，还会共享存档进度。"
         let popup=NSPopUpButton(frame:NSRect(x:0,y:0,width:260,height:28));popup.addItems(withTitles:ips);a.accessoryView=popup
         a.addButton(withTitle:"开启共享");a.addButton(withTitle:"取消")
         if a.runModal() == .alertFirstButtonReturn {send("share "+popup.titleOfSelectedItem!)}
     }
     func showQR(){
-        let a=NSAlert();a.messageText="同一网络下扫码打开地图";a.informativeText="手机与 Mac 可互设或取消导航，并双向同步声之记忆和猎人魔像标记。打开「存档同步」可同步完成进度，不会发送原始存档。"
+        let a=NSAlert();a.messageText="同一网络下扫码打开地图";a.informativeText="手机与 Mac 可互设或取消导航，并双向同步声之记忆和所有魔像（含方块魔像）标记。打开「存档同步」可同步完成进度，不会发送原始存档。"
         let qr=CIFilter(name:"CIQRCodeGenerator")!
         qr.setValue(Data(link.utf8),forKey:"inputMessage")
         let img=qr.outputImage!.transformed(by:CGAffineTransform(scaleX:6,y:6))

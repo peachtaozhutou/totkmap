@@ -55,9 +55,9 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
 import json
 memories=json.JSONDecoder().raw_decode((res/'Map/voice-memories/vm-data.js').read_text().split('window.TOTK_VM_DATA = ',1)[1])[0]
 markers=json.JSONDecoder().raw_decode((res/'Map/data/markers.js').read_text().split('window.TOTK_MARKERS = ',1)[1])[0]
-hunters=[str(m['id']) for m in markers if m.get('name')=='猎人魔像']
-assert hunters and memories
-(res/'Map/shared-ids.json').write_text(json.dumps(hunters+[m['id'] for m in memories]))
+constructs=[str(m['id']) for m in markers if m.get('full','').startswith(('魔像-', '方块魔像-'))]
+assert constructs and memories
+(res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))
 shutil.copyfile('Sources/shared-marks.js',res/'Map/shared-marks.js')
 def patch_map(file,old,new,count=1):
     path=res/'Map'/file
@@ -65,7 +65,7 @@ def patch_map(file,old,new,count=1):
     if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
     path.write_text(text.replace(old,new))
 patch_map('index.html','<head>',"""<head>
-<script>window.mapScope="__MARK_SCOPE__";window.mapHunterIDs="""+json.dumps(hunters)+""";</script>
+<script>window.mapScope="__MARK_SCOPE__";window.mapConstructIDs="""+json.dumps(constructs)+""";</script>
 <script src="shared-marks.js"></script>""")
 patch_map('js/live.js','window.routeMapAudio(p);','window.sharedMarks?.poll(p); window.routeMapAudio(p);')
 vm='voice-memories/vm-player.js'
@@ -89,9 +89,13 @@ patch_map(vm,'    setDone: setDone,',"""    setDone: setDone,
       if (currentItem && ui.card) renderCardContent();
     },""")
 patch_map('js/app.js','  function setMarkerDoneState(doneId, isDone) {',"""  function setMarkerDoneState(doneId, isDone, fromPeer) {
-    if (!fromPeer) window.sharedMarks?.hunter(doneId,isDone);""")
+    if (!fromPeer) window.sharedMarks?.construct(doneId,isDone);""")
 patch_map('js/app.js','    setMarkerDoneState: setMarkerDoneState,',"""    setMarkerDoneState: setMarkerDoneState,
-    applyHunters: function(ids,values) {
+    manualConstructs: function(ids) {
+      var profile = getActiveManualProfile();
+      return ids.filter(function(id) { return profile.done[id] && !profile.undone[id]; });
+    },
+    applyConstructs: function(ids,values) {
       var changed=false;
       ids.forEach(function(id) {
         if (typeof values[id] !== 'boolean' || !!state.done[id]===values[id]) return;

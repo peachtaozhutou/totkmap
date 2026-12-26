@@ -52,6 +52,54 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
             if s.count(old)!=1: raise RuntimeError('Unexpected live.js: '+old)
             s=s.replace(old,new)
     (res/'Map'/rel).write_text(s)
+import json
+memories=json.JSONDecoder().raw_decode((res/'Map/voice-memories/vm-data.js').read_text().split('window.TOTK_VM_DATA = ',1)[1])[0]
+markers=json.JSONDecoder().raw_decode((res/'Map/data/markers.js').read_text().split('window.TOTK_MARKERS = ',1)[1])[0]
+hunters=[str(m['id']) for m in markers if m.get('name')=='猎人魔像']
+assert hunters and memories
+(res/'Map/shared-ids.json').write_text(json.dumps(hunters+[m['id'] for m in memories]))
+shutil.copyfile('Sources/shared-marks.js',res/'Map/shared-marks.js')
+def patch_map(file,old,new,count=1):
+    path=res/'Map'/file
+    text=path.read_text()
+    if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
+    path.write_text(text.replace(old,new))
+patch_map('index.html','<head>',"""<head>
+<script>window.mapScope="__MARK_SCOPE__";window.mapHunterIDs="""+json.dumps(hunters)+""";</script>
+<script src="shared-marks.js"></script>""")
+patch_map('js/live.js','window.routeMapAudio(p);','window.sharedMarks?.poll(p); window.routeMapAudio(p);')
+vm='voice-memories/vm-player.js'
+for file,key in [(vm,'totkmap.vm.done.v1')]+[('js/app.js',k) for k in ('totkmap_done_v1','totkmap_save_done_v1','totkmap_manual_profiles_v1')]:
+    patch_map(file,"= '"+key+"';","= window.mapStorageKey('"+key+"');")
+patch_map(vm,'    saveJson(LS_DONE, doneMap);\n    syncUI();','    saveJson(LS_DONE, doneMap);\n    window.sharedMarks?.memory(id, flag);\n    syncUI();')
+patch_map(vm,'      saveJson(LS_DONE, doneMap);','      saveJson(LS_DONE, doneMap);\n      window.sharedMarks?.reset();',2)
+patch_map(vm,'    setDone: setDone,',"""    setDone: setDone,
+    applyShared: function (values) {
+      var changed=false;
+      for (var id in values) {
+        if (!BY_ID[id] || !!doneMap[id]===values[id]) continue;
+        if (values[id]) doneMap[id]=true;
+        else { delete doneMap[id]; delete triggeredAt[id]; }
+        changed=true;
+      }
+      if (!changed) return;
+      saveJson(LS_DONE,doneMap);
+      syncUI();
+      renderMapLayer();
+      if (currentItem && ui.card) renderCardContent();
+    },""")
+patch_map('js/app.js','  function setMarkerDoneState(doneId, isDone) {',"""  function setMarkerDoneState(doneId, isDone, fromPeer) {
+    if (!fromPeer) window.sharedMarks?.hunter(doneId,isDone);""")
+patch_map('js/app.js','    setMarkerDoneState: setMarkerDoneState,',"""    setMarkerDoneState: setMarkerDoneState,
+    applyHunters: function(ids,values) {
+      var changed=false;
+      ids.forEach(function(id) {
+        if (typeof values[id] !== 'boolean' || !!state.done[id]===values[id]) return;
+        setMarkerDoneState(Number(id),values[id],true);
+        changed=true;
+      });
+      if (changed) refreshAfterDoneChange(false);
+    },""")
 shutil.copyfile('Sources/audio-route.js',res/'Map/audio-route.js')
 shutil.copyfile('Sources/desktop.js',res/'Map/desktop.js')
 shutil.copyfile('Sources/service.py',res/'service.py')

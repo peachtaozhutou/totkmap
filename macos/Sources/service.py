@@ -75,11 +75,52 @@ def latest():
         except OSError: pass
     return max(files, default=None)
 
+# A false entry is an explicit undo. Never revive it from an old browser snapshot.
+markLock = threading.Lock()
+markStores = {}
+markIDs = None
+
+def markScope():
+    return 'quest' if edition == 3 else 'original'
+
+def markState(scope):
+    if scope not in markStores:
+        path = support / ('shared-marks-' + scope + '.json')
+        data = json.loads(path.read_text()) if path.exists() else {'rev':0,'values':{}}
+        markStores[scope] = data
+    return markStores[scope]
+
+def mergeMarks(scope, body):
+    global markIDs
+    if markIDs is None:
+        markIDs = set(json.loads((root/'shared-ids.json').read_text()))
+    seed, changes = body.get('seed', []), body.get('changes', {})
+    if (not isinstance(seed,list) or not isinstance(changes,dict)
+            or any(k not in markIDs for k in seed)
+            or any(k not in markIDs or type(v) is not bool for k,v in changes.items())):
+        raise ValueError()
+    previous = markState(scope)
+    values = dict(previous['values'])
+    for k in seed:
+        values.setdefault(k, True)
+    values.update(changes)
+    if values != previous['values']:
+        state = {'rev':previous['rev']+1,'values':values}
+        path = support / ('shared-marks-' + scope + '.json')
+        temp = path.with_suffix('.tmp')
+        temp.write_text(json.dumps(state))
+        temp.replace(path)
+        markStores[scope] = state
+    return markStores[scope]
+
 def snapshot(local):
     sample = last
     status = dict(sample[1]) if sample and time.monotonic()-sample[0] < 2 else dict(ok=False)
     with targetLock:
         status.update(target=goal, targetRev=targetRev)
+    with markLock:
+        scope = markScope()
+        status['marksRev'] = markStores.get(scope, {}).get('rev', 0)
     shared = progress
     if sync and shared and sharing:
         status['sharedGen'] = shared[0]
@@ -124,15 +165,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             size = int(self.headers.get('Content-Length', '0'))
         except ValueError:
             size = 0
-        if (not self.auth() or path not in ('/target', '/completion')
+        if (not self.auth() or path not in ('/target', '/completion', '/shared-marks')
                 or (path == '/completion' and not self.local)
-                or not 0 < size <= (8192 if path == '/target' else 2**21)):
+                or not 0 < size <= (8192 if path == '/target' else 32768 if path == '/shared-marks' else 2**21)):
             self.close_connection = True
             return self.reply({}, 403)
         try:
             d = json.loads(self.rfile.read(size))
             if not isinstance(d, dict): raise ValueError()
             json.dumps(d, allow_nan=False)
+            if path == '/shared-marks':
+                with markLock:
+                    if not self.auth() or d.get('scope') != markScope():
+                        return self.reply({},403)
+                    try:
+                        result = mergeMarks(d['scope'], d)
+                    except OSError:
+                        return self.reply({},503)
+                return self.reply(result)
             if path == '/completion':
                 f = latest()
                 if not sharing or not f or str(f[0]) != d.get('gen'):
@@ -191,7 +241,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.reply({},404)
             mime=mimetypes.guess_type(file)[0] or 'application/octet-stream'
             if file.suffix=='.js': mime='application/javascript'
-            return self.reply(file.read_bytes(), mime=mime,cache=path.startswith(('/tiles_obj/','/assets/')))
+            data = file.read_bytes()
+            if file == root/'index.html':
+                with markLock:
+                    if not self.auth(): return self.reply({},403)
+                    data = data.replace(b'__MARK_SCOPE__', markScope().encode())
+            return self.reply(data, mime=mime,cache=path.startswith(('/tiles_obj/','/assets/')))
         except (OSError, ValueError): return self.reply({},404)
 
 class Server(http.server.ThreadingHTTPServer):
@@ -232,7 +287,8 @@ if __name__=='__main__':
                         goal=None
                         targetRev+=1
                 sync=False
-                edition = int(cmd[-1])
+                with markLock:
+                    edition = int(cmd[-1])
                 saveRoot = profiles / {1:'TOTK',2:'TOTK2',3:'TOTK2/SecondQuest'}[edition] / 'profile/save'
                 last = dragon_sample = progress = None
                 notify(selected=str(edition),pair='http://127.0.0.1:18766/pair/'+secret)

@@ -18,6 +18,10 @@ open 王国地图.app
 3. 进入游戏后按 ⌘F 跟随，⌥⌘M 显示小地图。四龙实时数据过期后恢复静态轨迹。第二探索使用独立存档和地图标记，底图仍是原版。
 4. 存档同步默认关闭，开启后按最近存档刷新完成标记，可能覆盖手动进度。手机镜像仅在可信局域网使用，配对链接通过明文 HTTP 提供位置和导航控制。切换到第二探索后需重新配对。
 
+手机扫码后，「声之记忆」的已听状态和 3 个「猎人魔像」的手动完成标记会双向同步，无需开启存档同步。任一端取消标记或重置声之记忆也会同步。其他手动点位不参与。请保持 Mac 地图运行。
+
+Switch 1 和 Switch 2 原版共用进度，第二探索独立保存。两套记录分别保存在 Mac 的 `~/Library/Application Support/TOTKMapMac/shared-marks-original.json` 和 `shared-marks-quest.json`。首次连接会补入当前页面可读取且 Mac 尚未记录的旧标记。取消后重新连接不会因旧标记恢复已完成。旧版手机记录没有版本信息，只能归入首次连接的版本。地址或端口改变后浏览器可能无法读取以前的本地记录。
+
 手机镜像页面在前台时，导航和「声之记忆」自动播报交给手机，Mac 小地图保持静音。关闭手机页面、切到后台或断线约 3 秒后，Mac 主地图恢复自动播报。停止共享会立即取消手机接管。
 
 ## 构建后测试
@@ -30,6 +34,7 @@ python3 Tests/quest_profiles.py
 python3 Tests/audio_route.py
 python3 Tests/check.py
 swiftc Tests/Web.swift -o out/webtest
+python3 Tests/shared_marks.py
 python3 Tests/dragons.py
 ```
 

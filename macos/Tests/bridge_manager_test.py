@@ -27,6 +27,30 @@ class Compatibility(unittest.TestCase):
             CFBundleIdentifier=identifier,CFBundleExecutable=exe,
             CFBundleShortVersionString=version,MNGSourceCommit=commit)))
 
+    def test_refresh_icon_without_compiling(self):
+        for n in (1,2,3):
+            self.write(n)
+            resources=self.game/'Contents/Resources'
+            if n==3:
+                (resources/'totk/second-quest').mkdir()
+                (resources/'totk/second-quest/manifest.tsv').write_text('quest')
+            info=m.metadata(self.game)
+            info['CFBundleIconFile']='AppIcon.icns' if n==2 else 'AppIcon'
+            (self.game/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
+            app=m.OUT/m.EDITION[n][3]
+            binary=app/'Contents/MacOS'/m.EDITION[n][1]
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            (app/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(CFBundleIconFile='Map')))
+            with patch.object(m,'verify'),patch.object(m.sp,'run'),patch.object(m,'source',side_effect=AssertionError):
+                for revision in (1,2):
+                    data=bytes([n,revision])
+                    (resources/'AppIcon.icns').write_bytes(data)
+                    m.prepare(self.game,n,False,io.StringIO())
+                    self.assertEqual(m.metadata(app)['CFBundleIconFile'],'Game')
+                    self.assertEqual((app/'Contents/Resources/Game.icns').read_bytes(),data)
+                    self.assertEqual(m.prepare(self.game,n,False,io.StringIO()),'匹配成功')
+
     def test_blocked(self):
         for n in (1,2):
             self.write(n,'1.5.0')

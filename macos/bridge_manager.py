@@ -125,29 +125,45 @@ def install(stage,installed):
         if backup: backup.rename(installed)
         raise
 
+def game_icon(game,info):
+    name=info.get('CFBundleIconFile','')
+    require(isinstance(name,str) and name and Path(name).name==name,'游戏图标名称无效。')
+    resources=game/'Contents/Resources'
+    icon=resources/(name if name.endswith('.icns') else name+'.icns')
+    require(icon.is_file() and icon.resolve().parent==resources.resolve(),'找不到游戏图标。')
+    return icon
+
 def prepare(game,n,force,log):
     info=inspect(game,n)
     _,exe,_,name,identifier=EDITION[n]
     installed=OUT/name
+    binary=None
     if not force and installed.is_dir():
         try:
             verify(installed,game,info,n,log)
-            return '匹配成功'
+            icon=game_icon(game,info)
+            current=installed/'Contents/Resources/Game.icns'
+            if (metadata(installed).get('CFBundleIconFile')=='Game' and current.is_file()
+                    and current.read_bytes()==icon.read_bytes()):
+                return '匹配成功'
+            # Repackage an already verified executable without requiring MNG sources.
+            binary=installed/'Contents/MacOS'/exe
         except (ValueError,OSError,sp.SubprocessError,plistlib.InvalidFileException):
             pass
-    src=source(info)
-    print('Switch',n,info['MNGSourceCommit'],src,file=log,flush=True)
     with tempfile.TemporaryDirectory(prefix='build-',dir=OUT) as tmp:
         folder=Path(tmp)
-        binary=compile_bridge(src,folder/'src',n,log)
+        if binary is None:
+            src=source(info)
+            print('Switch',n,info['MNGSourceCommit'],src,file=log,flush=True)
+            binary=compile_bridge(src,folder/'src',n,log)
         stage=folder/name
         dest=stage/'Contents'
         for sub in ['MacOS','Resources']: (dest/sub).mkdir(parents=True)
         shutil.copy(binary,dest/'MacOS'/exe)
-        shutil.copy(OUT/'Map.icns',dest/'Resources')
+        shutil.copyfile(game_icon(game,info),dest/'Resources/Game.icns')
         b={k:v for k,v in info.items() if not k.startswith('MNG')}
         b.update(CFBundleIdentifier=identifier,CFBundleName=name[:-4],CFBundleDisplayName=name[:-4],
-                 MapBaseCommit=info['MNGSourceCommit'],MapGamePath=str(game),CFBundleIconFile='Map')
+                 MapBaseCommit=info['MNGSourceCommit'],MapGamePath=str(game),CFBundleIconFile='Game')
         (dest/'Info.plist').write_bytes(plistlib.dumps(b))
         sp.run(['/usr/bin/codesign','--force','--sign','-',stage],check=True,stdout=log,stderr=log)
         verify(stage,game,info,n,log)

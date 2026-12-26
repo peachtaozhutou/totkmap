@@ -1,5 +1,7 @@
 # TOTKMAP · 塞尔达传说：王国之泪 互动地图
 
+**Mac 版**　[下载完整仓库 ZIP](https://github.com/peachtaozhutou/totkmap/archive/refs/heads/master.zip) → 解压 → 在根目录运行 `bash 构建王国地图.command`。首次使用需安装 Xcode 命令行工具。[构建与联动说明](macos/README.md)。
+
 《塞尔达传说：王国之泪》简体中文互动地图 + 实时定位导航，支持天空 / 地上 / 地下三层切换、多图层同显、收集进度追踪、材料刷点查询与实时角色位置。
 
 [中文](README.md) | [English](README.en.md)

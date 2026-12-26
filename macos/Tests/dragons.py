@@ -1,11 +1,8 @@
 import os,socket,subprocess,sys,tempfile,threading,time,json,http.client
 from pathlib import Path
-sys.path.insert(0,'.')
-from dragon_rails import generate
-generate()
 sys.path.insert(0,'Sources')
 import service as s
-s.root=Path('out/王国地图.app/Contents/Resources/Map').resolve()
+s.root=Path('../王国地图.app/Contents/Resources/Map').resolve()
 class Probe(s.Handler):
     def reply(self,body,code=200,mime='application/json',headers=None,cache=False):
         if self.path=='/desktop.js':
@@ -52,10 +49,10 @@ with tempfile.TemporaryDirectory(dir='/tmp') as d:
     payload=query(phone,s.sharing)
     assert payload['ok'] and [x['zone'] for x in payload['dragons']]==['surface','surface','depths','sky'],payload
     assert proc.wait()==0
-    s.last=(0,s.last[1])
+    s.last=(time.monotonic()-10,s.last[1])
     assert not query(s.localServer,s.secret)["ok"]
     print('PASS bridge, socket, pairing, expiry')
-    s.sync=False
+    s.sync=True
     s.goal=dict(x=300,y=300,name='test',layer=18)
     p=subprocess.Popen(['out/webtest'],stdin=subprocess.PIPE,text=True)
     p.stdin.write(f'http://127.0.0.1:{s.localServer.server_port}/pair/{s.secret}\n')

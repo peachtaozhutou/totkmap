@@ -1,48 +1,33 @@
-# 王国地图 macOS 测试版
+# 王国地图 Mac 版
 
-使用 AppKit 和 WKWebView 加载本仓库的地图。构建只修改打包副本，不需要游戏即可浏览。界面为简体中文。
+在 macOS 14 或更高版本安装 Xcode Command Line Tools（终端执行 `xcode-select --install`），需要 Swift、Python 3.9+ 和系统 WebKit。无需 pip、游戏文件或开发者账号。已在 Apple Silicon 测试。
 
-## 构建
-
-需要 macOS 14 或更高版本、Xcode 命令行工具和 Python 3.10+。运行时从 Homebrew 或系统常用路径查找 Python。请在 macos 目录执行。
+解压完整仓库，在仓库根目录运行以下命令。也可以双击「构建王国地图.command」。
 
 ```sh
-python3 icon.py
-python3 build.py
-open out/王国地图.app
+bash 构建王国地图.command
+open 王国地图.app
 ```
 
-地图服务监听 127.0.0.1 的 18766 端口。⌥⌘M 切换小地图，⌥⌘L 切换鼠标穿透。拖动标题栏移动，拖边缘缩放，菜单可调透明度。
+脚本从 app/ 复制地图，生成图标和四龙轨道数据，编译 Swift，进行本机签名并校验。重复构建时上一版保存在 macos/out/previous。联动需要保留仓库目录结构，将生成的 App 留在仓库根目录。数据基于 yalincc/totkmap V3.1.5。
 
-手机镜像默认关闭。仅在可信局域网开启，选取网卡地址后扫码。配对链接使用明文 HTTP，持有者可以查看位置和导航目标。手机不能请求存档或更改 Mac 导航目标。点「共享中」停止共享，或退出地图。
+## 游戏联动（可选）
 
-## 可选 MNG 联动
+1. 用 MNG 在本机生成 1.4.3 游戏 App，保留构建源码缓存及 opus、libvpx 依赖。若是自编译版本，可把可信、与游戏构建号匹配的 MNG Git 工作树放在仓库根目录下的 MacNativeGames/。构建会运行该工作树的 Makefile。仓库不提供游戏、模组、存档或 MNG 环境。
+2. 保存并退出游戏。地图中按 ⌘O 选择 Switch 1、Switch 2 或第二探索的游戏 App，按 ⌘G 联动启动。匹配时复用入口，构建号改变时尝试重建，缺少匹配源码或接口不兼容时提示原因。普通启动不发送定位。
+3. 进入游戏后按 ⌘F 跟随，⌥⌘M 显示小地图。四龙实时数据过期后恢复静态轨迹。第二探索使用独立存档和地图标记，底图仍是原版。
+4. 存档同步默认关闭，开启后按最近存档刷新完成标记，可能覆盖手动进度。手机镜像仅在可信局域网使用，配对链接通过明文 HTTP 提供位置和导航控制。切换到第二探索后需重新配对。
 
-适配 NS2 1.4.3 的 MNG cdac199 和 b507ed2，需要 macOS 26 和本机已完成的匹配构建。脚本会重用本机 runtime.log 中的编译参数和构建产物，请只使用自己构建的可信工作目录。脚本在 out 中生成临时源码副本和独立启动入口，不覆盖原游戏或 MNG 源文件。生成物包含本机路径，请勿分发。
+## 构建后测试
 
-```sh
-python3 build_bridge.py "/path/to/Tears of the Kingdom NS2.app" "/path/to/MacNativeGames-work/tk2/totk"
-out/联动启动.app/Contents/MacOS/TOTK2 --check
-```
-
-两个应用保留在同一 out 目录。先退出原版游戏，再点「联动启动」。通过本机 Unix 数据报传递玩家位置。⌘F 切换跟随，点标记设置目标。联动游戏共用原游戏资源和存档，会正常保存游戏。地图的「存档同步」默认关闭，开启时只读最新的 TOTK2 profile 存档并刷新地图完成标记，可能覆盖地图上的手动完成状态。
-
-## 四龙实时定位
-
-使用 MNG b507ed2 构建联动入口并进入游戏，在「位置」中勾选「龙的轨迹」。地面和地下显示费罗龙、奥尔龙、聂尔龙，天空显示白龙。点击头像查看实时坐标。配对手机可独立开启图层，无需开启存档同步。
-
-联动入口按需只读采集四龙位置，使用仓库中的轨道数据校验坐标。载入期间保留已识别的字段表，每秒重试，坐标就绪后才显示。数据过期时恢复静态轨迹。cdac199 仍支持玩家定位，四龙仅显示静态轨迹。
-
-## 测试
-
-四龙测试使用模拟内存和临时配对服务，不需要游戏或存档。
+在 macos 目录执行，下面的测试不需要真实游戏或存档。
 
 ```sh
+python3 Tests/bridge_manager_test.py
+python3 Tests/quest_profiles.py
 python3 Tests/check.py
 swiftc Tests/Web.swift -o out/webtest
-python3 Tests/web.py
-python3 Tests/web.py --hud
 python3 Tests/dragons.py
 ```
 
-以上使用模拟位置。添加 --save 可测试本机存档，需已有有效存档，check.py 的存档解析还需要 Node.js。WebKit 测试使用临时网站数据存储。游戏内定位、全屏覆盖和实体手机连接仍需手动验证。
+真实存档解析可用 python3 Tests/check.py --save（需要 Node.js）。Tests/editions.py 依赖本机三款游戏和第二探索联动入口。

@@ -2,7 +2,13 @@ import sys,subprocess as sp,tempfile,os,json,socket,http.client,time
 from pathlib import Path
 sys.path.insert(0,'Sources')
 import service as s
-s.root=Path('out/王国地图.app/Contents/Resources/Map').resolve()
+s.root=Path('../王国地图.app/Contents/Resources/Map').resolve()
+for s.edition in (1,2):
+    try:
+        s.player("0 -0.15 0")
+    except ValueError: pass
+    else: raise AssertionError("load placeholder published")
+    assert s.player("369.118 2321.242 1563.505")["source"]==f"MNG NS{s.edition}"
 s.localServer=s.host('127.0.0.1',0)
 s.sharing='test'
 lan=s.host('127.0.0.1',0)
@@ -28,13 +34,20 @@ with tempfile.TemporaryDirectory(dir='/tmp') as d:
     assert [v[k] for k in ['gx','gy','gz','mx','my']]==[42,350,100,-350,42]
     req('/target',body='{"x":1,"y":2}')
     assert json.loads(req('/pos',server=lan))['target']['x']==1
-    req('/target',403,lan,'{"clear":true}')
-    s.last=(0,s.last[1])
+    req('/target',403,lan,'{"clear":true}',key='')
+    req('/target',400,lan,'{"x":1,"y":2,"layer":99}')
+    req('/target',200,lan,'{"x":1,"y":2,"name":"phone","layer":20}')
+    assert json.loads(req('/pos'))['target']['name']=='phone'
+    req('/target',200,lan,'{"clear":true}')
+    assert json.loads(req('/pos'))['target'] is None
+    req('/completion',403,lan,'{}')
+    req('/completion',404,lan)
+    s.last=(time.monotonic()-10,s.last[1])
     assert not json.loads(req('/pos'))['ok']
-s.sync='--save' in sys.argv
+s.sync=True
 req('/save',404,lan)
 assert 'progressGen' not in json.loads(req('/pos',server=lan))
-if s.latest():
+if "--save" in sys.argv and s.latest():
     assert req('/save')==s.latest()[1].read_bytes()
     sp.run(['node','Tests/save.js',s.latest()[1]],check=True)
 print('PASS')

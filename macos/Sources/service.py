@@ -78,6 +78,7 @@ def latest():
 # A false entry is an explicit undo. Never revive it from an old browser snapshot.
 markLock = threading.Lock()
 markStores = {}
+displayPrefs = {}
 markIDs = None
 
 def markScope():
@@ -122,6 +123,7 @@ def snapshot(local):
         status.update(target=goal, targetRev=targetRev)
     with markLock:
         scope = markScope()
+        status['uiPrefsGen'] = displayPrefs.get(scope, {}).get('updatedAt', 0)
         status['marksRev'] = markStores.get(scope, {}).get('rev', 0)
     shared = progress
     if sync and shared and sharing:
@@ -167,7 +169,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             size = int(self.headers.get('Content-Length', '0'))
         except ValueError:
             size = 0
-        if (not self.auth() or path not in ('/target', '/completion', '/shared-marks')
+        if (not self.auth() or path not in ('/target', '/completion', '/shared-marks', '/ui-prefs')
                 or (path == '/completion' and not self.local)
                 or not 0 < size <= (8192 if path == '/target' else 32768 if path == '/shared-marks' else 2**21)):
             self.close_connection = True
@@ -176,6 +178,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(size))
             if not isinstance(d, dict): raise ValueError()
             json.dumps(d, allow_nan=False)
+            if path == '/ui-prefs':
+                prefs = d.get('data')
+                allowed = {'selectedByLayer','taskSel','matTab','matSelected','layer','showNames',
+                           'showTaskNames','areaOn','doneMode','hideDoneTypes','adv'}
+                if not isinstance(prefs,dict) or not prefs.keys() <= allowed: raise ValueError()
+                with markLock:
+                    if not self.auth(): return self.reply({},403)
+                    scope = markScope()
+                    rev = displayPrefs.get(scope, {}).get('updatedAt',0) + 1
+                    displayPrefs[scope] = dict(ok=True, updatedAt=rev, data=prefs)
+                return self.reply(dict(ok=True, updatedAt=rev))
             if path == '/shared-marks':
                 with markLock:
                     if not self.auth() or d.get('scope') != markScope():
@@ -191,7 +204,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.reply({}, 409)
                 if not (isinstance(d['doneIds'], list) and isinstance(d['counts'], dict)
                         and isinstance(d['questDone'], dict)): raise ValueError()
-                progress = (d['gen'], {k:d[k] for k in ('counts','doneIds','questDone')})
+                locations = d.get('visitedLocations', [])
+                if not isinstance(locations,list) or not all(isinstance(h,str) for h in locations):
+                    raise ValueError()
+                progress = (d['gen'], dict(counts=d['counts'], doneIds=d['doneIds'],
+                                           questDone=d['questDone'], visitedLocations=locations))
                 return self.reply({'ok':True})
             value = None
             if d.get('clear') is not True:
@@ -235,7 +252,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try: return self.reply(f[1].read_bytes(),mime='application/octet-stream',headers={'X-Save-Slot':f[1].parent.name})
                 except OSError: pass
             return self.reply({},404)
-        if path in ('/ui-prefs','/manual-marks','/progress','/hud/config'): return self.reply({})
+        if path=='/ui-prefs':
+            with markLock:
+                if not self.auth(): return self.reply({},403)
+                prefs = displayPrefs.get(markScope(), {})
+            return self.reply(prefs)
+        if path in ('/manual-marks','/progress','/hud/config'): return self.reply({})
         if path=='/': path='/index.html'
         try:
             file=(root / path.lstrip('/')).resolve()

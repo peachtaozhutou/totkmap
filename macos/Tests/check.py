@@ -20,6 +20,15 @@ def req(url,code=200,server=s.localServer,body=None,key=None):
     return r.read()
 req('/',403,key='')
 req('/pair/'+s.secret,302,key='')
+req('/ui-prefs',403,lan,'{}',key='')
+req('/ui-prefs',400,lan,'{"data":{"doneIds":[]}}')
+for src,dst,on in [(s.localServer,lan,True),(lan,s.localServer,False)]:
+    rev=json.loads(req('/ui-prefs',server=src,body=json.dumps({'data':{'areaOn':on}})))['updatedAt']
+    assert json.loads(req('/pos',server=dst))['uiPrefsGen']==rev
+    assert json.loads(req('/ui-prefs',server=dst))['data']=={'areaOn':on}
+s.edition=3
+assert json.loads(req('/ui-prefs'))=={}
+s.edition=2
 req('/')
 req('/save',404)
 with tempfile.TemporaryDirectory(dir='/tmp') as d:

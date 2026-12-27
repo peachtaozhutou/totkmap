@@ -12,6 +12,12 @@ s.sharing = secrets.token_hex(16)
 phone = s.host('127.0.0.1', 0)
 
 class Phone(s.Handler):
+    def do_POST(self):
+        if self.path == '/test-locations' and self.auth():
+            phone.locations = s.json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            return self.reply({})
+        return super().do_POST()
+
     def reply(self, body, code=200, mime='application/json', headers=None, cache=False):
         if self.path == '/desktop.js' and code == 200:
             body += b"""
@@ -19,6 +25,8 @@ let sent = false;
 setInterval(() => {
   if (!sent && window.LIVENAV?.pos().located && window.macSlot === 'mobile' &&
       Object.keys(TOTK.state.save || {}).length) {
+    if (!Array.isArray(TOTK.state.visitedLocations)) return;
+    fetch('/test-locations',{method:'POST',body:JSON.stringify(TOTK.state.visitedLocations)});
     sent = LIVENAV.navigate({x:300,y:300,layer:18,name:'from phone'});
   }
 }, 250);
@@ -38,5 +46,7 @@ while any(client.poll() is None for client in clients):
     s.last = time.monotonic(), s.player(f'42 {height} -350')
     time.sleep(.2)
 assert s.progress and s.goal and s.goal['name'] == 'from phone'
+assert s.displayPrefs['original']['data']['selectedByLayer'] is not None
+assert phone.locations == s.progress[1]['visitedLocations']
 assert all(client.returncode == 0 for client in clients)
 print('PASS', {k:len(v) for k,v in s.progress[1].items()})

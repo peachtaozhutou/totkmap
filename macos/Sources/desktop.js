@@ -44,6 +44,7 @@
     if (hud) return;
     cached = {
       gen, counts,
+      visitedLocations: TOTK.state.visitedLocations || [],
       doneIds: Object.keys(TOTK.state.saveDone || {}),
       questDone: TOTKSaveParser.questDone(parsed, window.TOTK_TASK_SAVE) || {}
     };

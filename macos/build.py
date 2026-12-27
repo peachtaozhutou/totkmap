@@ -68,11 +68,19 @@ patch_map('index.html','<head>',"""<head>
 <script>window.mapScope="__MARK_SCOPE__";window.mapConstructIDs="""+json.dumps(constructs)+""";</script>
 <script src="shared-marks.js"></script>""")
 patch_map('js/live.js','window.routeMapAudio(p);','window.sharedMarks?.poll(p); window.routeMapAudio(p);')
+# Upstream poll() and init() must share the preferences publisher.
+patch_map('js/live.js','  function init() {','  var pushUiPrefs;\n  function init() {')
+patch_map('js/live.js','    function pushUiPrefs(prefs) {','    pushUiPrefs = function(prefs) {')
 vm='voice-memories/vm-player.js'
-for file,key in [(vm,'totkmap.vm.done.v1')]+[('js/app.js',k) for k in ('totkmap_done_v1','totkmap_save_done_v1','totkmap_manual_profiles_v1')]:
+for file,key in [(vm,'totkmap.vm.done.v1')]+[('js/app.js',k) for k in ('totkmap_save_v1','totkmap_done_v1','totkmap_save_done_v1','totkmap_manual_profiles_v1')]:
     patch_map(file,"= '"+key+"';","= window.mapStorageKey('"+key+"');")
 patch_map(vm,'    saveJson(LS_DONE, doneMap);\n    syncUI();','    saveJson(LS_DONE, doneMap);\n    window.sharedMarks?.memory(id, flag);\n    syncUI();')
 patch_map(vm,'      saveJson(LS_DONE, doneMap);','      saveJson(LS_DONE, doneMap);\n      window.sharedMarks?.reset();',2)
+patch_map('js/app.js','      if (!res || !res.counts) return;',"""      if (!res || !res.counts) return;
+      if (Array.isArray(res.visitedLocations)) {
+        state.visitedLocations = res.visitedLocations;
+        renderAreas();
+      }""")
 patch_map(vm,'    setDone: setDone,',"""    setDone: setDone,
     applyShared: function (values) {
       var changed=false;

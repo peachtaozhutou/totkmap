@@ -1,10 +1,14 @@
 """Test real completion sync and simulated navigation with isolated WebKit clients."""
-import secrets, subprocess, sys, time
+import secrets, subprocess, sys, time, tempfile
 from pathlib import Path
 sys.path.insert(0, 'Sources')
 import service as s
 
 s.root = Path('../王国地图.app/Contents/Resources/Map').resolve()
+tmp = tempfile.TemporaryDirectory()
+s.support = Path(tmp.name)
+s.edition = int(sys.argv[1]) if len(sys.argv)>1 else 2
+s.saveRoot = s.profiles / {1:'TOTK',2:'TOTK2',3:'TOTK2/SecondQuest'}[s.edition] / 'profile/save'
 s.sync = True
 assert s.latest(), 'Requires a local MNG save'
 s.localServer = s.host('127.0.0.1', 0)
@@ -14,7 +18,7 @@ phone = s.host('127.0.0.1', 0)
 class Phone(s.Handler):
     def do_POST(self):
         if self.path == '/test-locations' and self.auth():
-            phone.locations = s.json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            phone.report = s.json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             return self.reply({})
         return super().do_POST()
 
@@ -26,7 +30,10 @@ setInterval(() => {
   if (!sent && window.LIVENAV?.pos().located && window.macSlot === 'mobile' &&
       Object.keys(TOTK.state.save || {}).length) {
     if (!Array.isArray(TOTK.state.visitedLocations)) return;
-    fetch('/test-locations',{method:'POST',body:JSON.stringify(TOTK.state.visitedLocations)});
+    fetch('/test-locations',{method:'POST',body:JSON.stringify({
+      locations:TOTK.state.visitedLocations,
+      forges:Object.keys(TOTK_EXPLORE_SAVE_MAP.forgeConstructs).filter(id=>TOTK.state.done[id])
+    })});
     sent = LIVENAV.navigate({x:300,y:300,layer:18,name:'from phone'});
   }
 }, 250);
@@ -46,7 +53,12 @@ while any(client.poll() is None for client in clients):
     s.last = time.monotonic(), s.player(f'42 {height} -350')
     time.sleep(.2)
 assert s.progress and s.goal and s.goal['name'] == 'from phone'
-assert s.displayPrefs['original']['data']['selectedByLayer'] is not None
-assert phone.locations == s.progress[1]['visitedLocations']
+assert s.displayPrefs[s.markScope()]['data']['selectedByLayer'] is not None
+assert phone.report['locations'] == s.progress[1]['visitedLocations']
+mapping=(s.root/'data/explore_save_map.js').read_text().split('window.TOTK_EXPLORE_SAVE_MAP.forgeConstructs = ')[1]
+flags=s.json.JSONDecoder().raw_decode(mapping)[0]
+expected={key for key,flag in flags.items() if flag in phone.report['locations']}
+assert expected==set(phone.report['forges'])==set(flags).intersection(s.progress[1]['doneIds'])
+print('Forge Construct sync',s.edition,len(expected))
 assert all(client.returncode == 0 for client in clients)
 print('PASS', {k:len(v) for k,v in s.progress[1].items()})

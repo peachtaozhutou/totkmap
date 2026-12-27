@@ -55,6 +55,17 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
 import json
 memories=json.JSONDecoder().raw_decode((res/'Map/voice-memories/vm-data.js').read_text().split('window.TOTK_VM_DATA = ',1)[1])[0]
 markers=json.JSONDecoder().raw_decode((res/'Map/data/markers.js').read_text().split('window.TOTK_MARKERS = ',1)[1])[0]
+# Use the same flags as location discovery, without adding to the discovery total.
+# Map x/y correspond to Leaflet lat/lng. Match by layer as well as coordinates.
+locations=json.JSONDecoder().raw_decode((res/'Map/data/locations_index.js').read_text().split('window.TOTK_LOCATIONS_INDEX = ',1)[1])[0]
+forge_flags={(loc['layer'],loc['lat'],loc['lng']):loc['h'] for loc in locations
+             if loc['id'].endswith(' (Forge Construct)')}
+forges={str(m['id']):forge_flags[m['layer'],m['x'],m['y']] for m in markers
+        if m.get('full')=='魔像-制炼魔像'}
+if len(forge_flags)!=11 or len(forges)!=11 or len(set(forges.values()))!=11:
+    raise ValueError('Expected 11 unique Forge Construct markers and save flags')
+with (res/'Map/data/explore_save_map.js').open('a') as mapping:
+    mapping.write('\nwindow.TOTK_EXPLORE_SAVE_MAP.forgeConstructs = '+json.dumps(forges)+';\n')
 constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
 assert constructs and memories
 (res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))

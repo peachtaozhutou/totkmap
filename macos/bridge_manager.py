@@ -39,6 +39,8 @@ def source(info):
     rev=info['MNGSourceCommit'].lower()
     declared=Path(info.get('MNGSourceRepo','')).expanduser().resolve()
     roots=[declared, BASE.parent/"MacNativeGames", BASE.parent/"mng-combined", QUEST_REPO]
+    if info.get('CFBundleIdentifier')==EDITION[3][0]:
+        roots.append((BASE.parent/'quest-src').resolve())
     if CACHE.is_dir():
         roots.extend(p.resolve() for p in CACHE.iterdir() if p.is_dir())
     for repo in dict.fromkeys(roots):
@@ -46,7 +48,9 @@ def source(info):
             marker=repo/'.mng-source-commit'
             if not marker.is_file(): continue
             actual=marker.read_text().strip()
-        elif (repo==QUEST_REPO or repo in {(BASE.parent/name).resolve() for name in ('mng-combined','MacNativeGames')}) and (repo/'.git').exists():
+        elif (repo==QUEST_REPO or
+              (repo==BASE.parent/'quest-src' and info.get('CFBundleIdentifier')==EDITION[3][0]) or
+              repo in {(BASE.parent/name).resolve() for name in ('mng-combined','MacNativeGames')}) and (repo/'.git').exists():
             actual=sp.check_output(['/usr/bin/git','-C',repo,'rev-parse','HEAD'],text=True).strip()
         else: continue
         if actual.lower().startswith(rev) and (repo/'games/totk/Makefile').is_file():

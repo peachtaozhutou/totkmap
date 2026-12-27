@@ -75,6 +75,17 @@ class Compatibility(unittest.TestCase):
             with self.assertRaises(FileNotFoundError): m.install(self.base/'missing',old)
             self.assertTrue((old/'sentinel').exists())
 
+    def test_quest_worktree(self):
+        repo=self.base/'quest-src'
+        (repo/'games/totk').mkdir(parents=True)
+        (repo/'games/totk/Makefile').touch()
+        (repo/'.git').write_text('gitdir: ../MacNativeGames/.git/worktrees/quest-src')
+        info=dict(MNGSourceRepo=str(repo),MNGSourceCommit='a30d573',CFBundleIdentifier=m.EDITION[3][0])
+        with patch.object(m,'BASE',self.base/'TOTKMapMac'),patch.object(m,'CACHE',self.base/'cache'),patch.object(m.sp,'check_output',return_value='a30d573'+'0'*33):
+            self.assertEqual(m.source(info),repo/'games/totk')
+            with self.assertRaises(ValueError): m.source(dict(info,MNGSourceCommit='49d35cd'))
+            with self.assertRaises(ValueError): m.source(dict(info,CFBundleIdentifier=m.EDITION[2][0]))
+
     def test_mismatched_source(self):
         repo=self.base/('a'*64)
         (repo/'games/totk').mkdir(parents=True)

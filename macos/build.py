@@ -64,8 +64,23 @@ forges={str(m['id']):forge_flags[m['layer'],m['x'],m['y']] for m in markers
         if m.get('full')=='魔像-制炼魔像'}
 if len(forge_flags)!=11 or len(forges)!=11 or len(set(forges.values()))!=11:
     raise ValueError('Expected 11 unique Forge Construct markers and save flags')
+# The attendant and refinery share a position but have separate GameData flags.
+# HaveTalked.Npc_Zonau_Golem_Servant_{BaseCamp_01,FirstIsland_22}
+attendants={'IsAccessed_BatteryExchangeObj_BaseCamp':'0x9447b5c9',
+            'IsAccessed_BatteryExchangeObj_FirstSkyIsland':'0x84337991'}
+refineries={}
+for loc in locations:
+    if not loc['id'].endswith(' (Crystal Refinery)'): continue
+    talk=attendants[loc['id'].split()[0]]
+    for kind,flag in [('特殊NPC-电池制造机',loc['h']),('魔像-管家魔像',talk)]:
+        marker,=[m for m in markers if m.get('full')==kind and
+                 (m['layer'],m['x'],m['y'])==(loc['layer'],loc['lat'],loc['lng'])]
+        refineries[str(marker['id'])]=flag
+if len(refineries)!=4 or len(set(refineries.values()))!=4:
+    raise ValueError('Expected two Crystal Refineries and their two attendants')
 with (res/'Map/data/explore_save_map.js').open('a') as mapping:
     mapping.write('\nwindow.TOTK_EXPLORE_SAVE_MAP.forgeConstructs = '+json.dumps(forges)+';\n')
+    mapping.write('window.TOTK_EXPLORE_SAVE_MAP.crystalRefineries = '+json.dumps(refineries)+';\n')
 constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
 assert constructs and memories
 (res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))

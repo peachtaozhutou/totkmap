@@ -32,6 +32,7 @@ setInterval(() => {
     if (!Array.isArray(TOTK.state.visitedLocations)) return;
     fetch('/test-locations',{method:'POST',body:JSON.stringify({
       locations:TOTK.state.visitedLocations,
+      refineries:Object.keys(TOTK_EXPLORE_SAVE_MAP.crystalRefineries).filter(id=>TOTK.state.done[id]),
       forges:Object.keys(TOTK_EXPLORE_SAVE_MAP.forgeConstructs).filter(id=>TOTK.state.done[id])
     })});
     sent = LIVENAV.navigate({x:300,y:300,layer:18,name:'from phone'});
@@ -60,5 +61,8 @@ flags=s.json.JSONDecoder().raw_decode(mapping)[0]
 expected={key for key,flag in flags.items() if flag in phone.report['locations']}
 assert expected==set(phone.report['forges'])==set(flags).intersection(s.progress[1]['doneIds'])
 print('Forge Construct sync',s.edition,len(expected))
+refineries={'2110','8742','8721','8791'}
+assert set(phone.report['refineries'])==refineries.intersection(s.progress[1]['doneIds'])
+print('Crystal Refinery sync',s.edition,phone.report['refineries'])
 assert all(client.returncode == 0 for client in clients)
 print('PASS', {k:len(v) for k,v in s.progress[1].items()})

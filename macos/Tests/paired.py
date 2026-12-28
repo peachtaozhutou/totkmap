@@ -24,7 +24,7 @@ class Phone(s.Handler):
 
     def reply(self, body, code=200, mime='application/json', headers=None, cache=False):
         if self.path == '/desktop.js' and code == 200:
-            body += b"""
+            body += """
 let sent = false;
 setInterval(() => {
   if (!sent && window.LIVENAV?.pos().located && window.macSlot === 'mobile' &&
@@ -32,13 +32,14 @@ setInterval(() => {
     if (!Array.isArray(TOTK.state.visitedLocations)) return;
     fetch('/test-locations',{method:'POST',body:JSON.stringify({
       locations:TOTK.state.visitedLocations,
+      stewards:TOTK_MARKERS.filter(m=>m.full==='魔像-管家魔像' && TOTK.state.done[m.id]).map(m=>String(m.id)),
       refineries:Object.keys(TOTK_EXPLORE_SAVE_MAP.crystalRefineries).filter(id=>TOTK.state.done[id]),
       forges:Object.keys(TOTK_EXPLORE_SAVE_MAP.forgeConstructs).filter(id=>TOTK.state.done[id])
     })});
     sent = LIVENAV.navigate({x:300,y:300,layer:18,name:'from phone'});
   }
 }, 250);
-"""
+""".encode()
         return super().reply(body, code, mime, headers, cache)
 
 phone.RequestHandlerClass = Phone
@@ -64,5 +65,10 @@ print('Forge Construct sync',s.edition,len(expected))
 refineries={'2110','8742','8721','8791'}
 assert set(phone.report['refineries'])==refineries.intersection(s.progress[1]['doneIds'])
 print('Crystal Refinery sync',s.edition,phone.report['refineries'])
+stewards=s.json.JSONDecoder().raw_decode(mapping.split('window.TOTK_EXPLORE_SAVE_MAP.stewardConstructs = ')[1])[0]
+automatic=set(stewards) | {'8742','8791'}
+assert len(automatic)==25
+assert set(phone.report['stewards'])==automatic.intersection(s.progress[1]['doneIds'])
+print('Steward sync',s.edition,len(phone.report['stewards']))
 assert all(client.returncode == 0 for client in clients)
 print('PASS', {k:len(v) for k,v in s.progress[1].items()})

@@ -42,6 +42,51 @@ for (let mask=0; mask<16; mask++) {
     constructs.some(m=>m.full==='魔像-管家魔像' && String(m.id)===id)),expected);
 }
 console.log('PASS: all 16 combinations of access and dialogue');
+const actors = {
+  1998:'Minus0021',
+  1999:'Minus0002',
+  2000:'Minus0005',
+  2001:'Minus0001',
+  8742:'BaseCamp_01',
+  8743:'Shrine_00',
+  8744:'Shrine_01',
+  8746:'Minus0025',
+  8747:'Minus0003',
+  8750:'Minus0022',
+  8752:'Minus0006',
+  8754:'Minus0008',
+  8759:'Minus0010',
+  8760:'Minus0007',
+  8762:'Minus0004',
+  8764:'Minus0024',
+  8765:'Minus0009',
+  8767:'SkyIsland0002',
+  8768:'SkyIsland0001',
+  8769:'SkyIsland0003',
+  8770:'FirstIsland_00',
+  8780:'FirstIsland_11',
+  8788:'FirstIsland_19',
+  8789:'FirstIsland_20',
+  8791:'FirstIsland_22',
+};
+const stewards = {...map.stewardConstructs,8742:refinery[8742],8791:refinery[8791]};
+const all = [...constructs].filter(m=>m.full==='魔像-管家魔像').map(m=>String(m.id));
+const excluded = ['8741','8777','8778','8779'];
+assert.deepEqual(Object.keys(stewards),Object.keys(actors));
+assert.deepEqual(all.filter(id=>!stewards[id]).sort(),excluded);
+assert.equal(new Set(Object.values(stewards)).size,25);
+const marked = hashes => {
+  const done = parser.matchExploreDone({ok:true,hashes},map);
+  return all.filter(id=>done[id]);
+};
+for (const [id,name] of Object.entries(actors)) {
+  const flag = ctx.hash('HaveTalked.Npc_Zonau_Golem_Servant_'+name);
+  assert.equal(Number(stewards[id]),flag);
+  assert.deepEqual(marked({[flag]:1}),[id]);
+  assert.deepEqual(marked({[flag]:0}),[]);
+}
+assert.deepEqual(marked({0x8be79c68:1,0x6fcc954e:1,0x8288f9d4:1,0x4d27ed30:1}),[]);
+console.log('PASS: 25 independent stewards and four manual exclusions');
 for (const path of process.argv.slice(2)) {
   const b=fs.readFileSync(path);
   const parsed=parser.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
@@ -54,6 +99,13 @@ for (const path of process.argv.slice(2)) {
     assert.ok(value===0 || value===1);
     assert.equal(!!done[id],value===1);
   }
+  for (const [id,flag] of Object.entries(stewards)) {
+    const value=parsed.hashes[Number(flag)];
+    assert.ok(value===0 || value===1);
+    assert.equal(!!done[id],value===1);
+  }
+  assert.ok(excluded.every(id=>!done[id]));
+  console.log('Stewards:',all.filter(id=>done[id]).length,'of 25');
   console.log('Refinery and attendant IDs:',keys.filter(id=>done[id]));
   console.log('PASS:',ids.filter(id=>done[id]).length,'of 11 active');
 }

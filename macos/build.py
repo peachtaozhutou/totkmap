@@ -78,9 +78,42 @@ for loc in locations:
         refineries[str(marker['id'])]=flag
 if len(refineries)!=4 or len(set(refineries.values()))!=4:
     raise ValueError('Expected two Crystal Refineries and their two attendants')
+# Additional HaveTalked.Npc_Zonau_Golem_Servant_* flags, matched by layer and position.
+# Exclude MainField0001 (no dialogue flag) and the three shared FirstIsland_10 sites.
+steward_flags={
+    (19, 1956.28, -812.74): '0xd431985e',  # Minus0021
+    (19, 2911.47, -3830.18): '0xe3f43f6d',  # Minus0002
+    (19, -1864.33, -3471.46): '0x96f4c964',  # Minus0005
+    (19, 1928.65, -808.44): '0x0306313e',  # Minus0001
+    (18, 1908.7, 944.5): '0x8bbe3757',  # Shrine_00
+    (18, 520.23, 2399.95): '0x0baaea9b',  # Shrine_01
+    (19, -1884.26, -3480.97): '0xcba3e2eb',  # Minus0025
+    (19, 2472.19, -3207.99): '0x035bbb75',  # Minus0003
+    (19, 2945.48, -3848.86): '0xa3d83b51',  # Minus0022
+    (19, -2395.51, 1639.75): '0xacab9d10',  # Minus0006
+    (19, 1229.32, 1795.7): '0x44684120',  # Minus0008
+    (19, 3339.68, 2945.76): '0x0ba4eb21',  # Minus0010
+    (19, -1580.83, 3987.67): '0x00c8c7f8',  # Minus0007
+    (19, -562.49, 3296.99): '0x117ff1a0',  # Minus0004
+    (19, -594.22, 3256.12): '0x9f76622d',  # Minus0024
+    (19, 2207.73, 3561.93): '0x7b9edc39',  # Minus0009
+    (20, -2014.17, 231.18): '0xfcb06c47',  # SkyIsland0002
+    (20, -780.38, -2335.06): '0xf46eba11',  # SkyIsland0001
+    (20, 808.34, 4474.33): '0x495a96f9',  # SkyIsland0003
+    (20, 1310.45, 449.86): '0x87b35ae2',  # FirstIsland_00
+    (20, 1027.74, 441.31): '0x3aa371e4',  # FirstIsland_11
+    (20, 1282.09, 508.46): '0x676a2fb8',  # FirstIsland_19
+    (20, 800.44, 453.67): '0x74f20fe4',  # FirstIsland_20
+}
+stewards={str(m['id']):steward_flags[pos] for m in markers
+          if m.get('full')=='魔像-管家魔像' and
+          (pos:=(m['layer'],m['x'],m['y'])) in steward_flags}
+if len(stewards)!=23 or len(set(stewards.values()) | set(refineries.values()))!=27:
+    raise ValueError('Expected 23 additional independent Steward Construct flags')
 with (res/'Map/data/explore_save_map.js').open('a') as mapping:
     mapping.write('\nwindow.TOTK_EXPLORE_SAVE_MAP.forgeConstructs = '+json.dumps(forges)+';\n')
     mapping.write('window.TOTK_EXPLORE_SAVE_MAP.crystalRefineries = '+json.dumps(refineries)+';\n')
+    mapping.write('window.TOTK_EXPLORE_SAVE_MAP.stewardConstructs = '+json.dumps(stewards)+';\n')
 constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
 assert constructs and memories
 (res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))

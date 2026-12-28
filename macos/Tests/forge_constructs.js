@@ -87,6 +87,44 @@ for (const [id,name] of Object.entries(actors)) {
 }
 assert.deepEqual(marked({0x8be79c68:1,0x6fcc954e:1,0x8288f9d4:1,0x4d27ed30:1}),[]);
 console.log('PASS: 25 independent stewards and four manual exclusions');
+const otherActors = {
+  1997:'ZonauChallenge_00',
+  8756:'ZonauChallenge_01',
+  8757:'ZonauChallenge_02',
+  8771:'FirstIsland_02',
+  8772:'FirstIsland_03',
+  8773:'FirstIsland_04',
+  8774:'FirstIsland_06',
+  8775:'FirstIsland_07',
+  8776:'FirstIsland_08',
+  8781:'FirstIsland_12',
+  8782:'FirstIsland_13',
+  8783:'FirstIsland_14',
+  8784:'FirstIsland_15',
+  8785:'FirstIsland_16',
+  8786:'FirstIsland_17',
+  8787:'FirstIsland_18',
+  8792:'FirstIsland_23',
+};
+const others = map.otherConstructs;
+assert.deepEqual(Object.keys(others),Object.keys(otherActors));
+const automatic = {...flags,...stewards,...others};
+const manual = [...excluded,'8758'].sort();
+assert.equal(new Set(Object.values(automatic)).size,53);
+assert.deepEqual([...constructs].map(m=>String(m.id)).filter(id=>!automatic[id]).sort(),manual);
+for (const [id,name] of Object.entries(otherActors)) {
+  const hash = ctx.hash('HaveTalked.Npc_Zonau_Golem_Servant_'+name);
+  assert.equal(Number(others[id]),hash);
+  for (const value of [0,1]) {
+    const done = parser.matchExploreDone({ok:true,hashes:{[hash]:value}},map);
+    assert.deepEqual(Object.keys(done).filter(k=>constructs.some(m=>String(m.id)===k)),value?[id]:[]);
+  }
+}
+const events = {0x4c1a3d08:1,0x5d1e59be:1,0x1d1737f3:1,0xe5137c9d:1,0x8be79c68:1,
+                0x6fcc954e:1,0x8288f9d4:1,0x4d27ed30:1};
+const eventDone = parser.matchExploreDone({ok:true,hashes:events},map);
+assert.ok(manual.every(id=>!eventDone[id]));
+console.log('PASS: 17 additional constructs and five manual exclusions');
 for (const path of process.argv.slice(2)) {
   const b=fs.readFileSync(path);
   const parsed=parser.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
@@ -99,12 +137,13 @@ for (const path of process.argv.slice(2)) {
     assert.ok(value===0 || value===1);
     assert.equal(!!done[id],value===1);
   }
-  for (const [id,flag] of Object.entries(stewards)) {
+  for (const [id,flag] of Object.entries({...stewards,...others})) {
     const value=parsed.hashes[Number(flag)];
     assert.ok(value===0 || value===1);
     assert.equal(!!done[id],value===1);
   }
-  assert.ok(excluded.every(id=>!done[id]));
+  assert.ok(manual.every(id=>!done[id]));
+  console.log('Other constructs:',Object.keys(others).filter(id=>done[id]).length,'of 17');
   console.log('Stewards:',all.filter(id=>done[id]).length,'of 25');
   console.log('Refinery and attendant IDs:',keys.filter(id=>done[id]));
   console.log('PASS:',ids.filter(id=>done[id]).length,'of 11 active');

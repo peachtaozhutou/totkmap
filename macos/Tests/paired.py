@@ -32,6 +32,7 @@ setInterval(() => {
     if (!Array.isArray(TOTK.state.visitedLocations)) return;
     fetch('/test-locations',{method:'POST',body:JSON.stringify({
       locations:TOTK.state.visitedLocations,
+      others:Object.keys(TOTK_EXPLORE_SAVE_MAP.otherConstructs).filter(id=>TOTK.state.done[id]),
       stewards:TOTK_MARKERS.filter(m=>m.full==='魔像-管家魔像' && TOTK.state.done[m.id]).map(m=>String(m.id)),
       refineries:Object.keys(TOTK_EXPLORE_SAVE_MAP.crystalRefineries).filter(id=>TOTK.state.done[id]),
       forges:Object.keys(TOTK_EXPLORE_SAVE_MAP.forgeConstructs).filter(id=>TOTK.state.done[id])
@@ -70,5 +71,9 @@ automatic=set(stewards) | {'8742','8791'}
 assert len(automatic)==25
 assert set(phone.report['stewards'])==automatic.intersection(s.progress[1]['doneIds'])
 print('Steward sync',s.edition,len(phone.report['stewards']))
+others=s.json.JSONDecoder().raw_decode(mapping.split('window.TOTK_EXPLORE_SAVE_MAP.otherConstructs = ')[1])[0]
+assert len(others)==17
+assert set(phone.report['others'])==set(others).intersection(s.progress[1]['doneIds'])
+print('Other construct sync',s.edition,len(phone.report['others']))
 assert all(client.returncode == 0 for client in clients)
 print('PASS', {k:len(v) for k,v in s.progress[1].items()})

@@ -110,10 +110,36 @@ stewards={str(m['id']):steward_flags[pos] for m in markers
           (pos:=(m['layer'],m['x'],m['y'])) in steward_flags}
 if len(stewards)!=23 or len(set(stewards.values()) | set(refineries.values()))!=27:
     raise ValueError('Expected 23 additional independent Steward Construct flags')
+# HaveTalked.Npc_Zonau_Golem_Servant_* for the six other construct roles.
+# Mineru has no unique dialogue flag for the Spirit Temple marker.
+other_flags={
+    ('魔像-管理魔像', 19, 2122.85, 868): '0xb7ee00d0',  # ZonauChallenge_00
+    ('魔像-锻造魔像', 19, 3375.75, 1356.91): '0x02153694',  # ZonauChallenge_01
+    ('魔像-采矿魔像', 19, 3367.41, 1334): '0x9e26b7d5',  # ZonauChallenge_02
+    ('魔像-猎人魔像', 20, 1088.35, 167.16): '0xb165bf49',  # FirstIsland_02
+    ('魔像-料理魔像', 20, 1173.8, 115.97): '0xdc6b1be4',  # FirstIsland_03
+    ('魔像-猎人魔像', 20, 1545.34, 421.7): '0x80b3d234',  # FirstIsland_04
+    ('魔像-木匠魔像', 20, 1560.07, 291.61): '0x133bd068',  # FirstIsland_06
+    ('魔像-木匠魔像', 20, 1682.22, 434.24): '0xc75bd335',  # FirstIsland_07
+    ('魔像-采矿魔像', 20, 1646.29, 475.1): '0x3ee9fb8f',  # FirstIsland_08
+    ('魔像-木匠魔像', 20, 1548.55, 296.02): '0xad0971b8',  # FirstIsland_12
+    ('魔像-木匠魔像', 20, 1262.95, 767.71): '0xa39b596d',  # FirstIsland_13
+    ('魔像-木匠魔像', 20, 1554.09, 296.72): '0xe579f70e',  # FirstIsland_14
+    ('魔像-采矿魔像', 20, 1641.84, 430.55): '0xef4e64aa',  # FirstIsland_15
+    ('魔像-采矿魔像', 20, 1665.27, 487.15): '0x1a52e0d2',  # FirstIsland_16
+    ('魔像-猎人魔像', 20, 1624.73, 602.4): '0x2f61265f',  # FirstIsland_17
+    ('魔像-木匠魔像', 20, 1364.99, 632.53): '0x8627adb0',  # FirstIsland_18
+    ('魔像-木匠魔像', 20, 979.68, 158.26): '0x35030ff9',  # FirstIsland_23
+}
+others={str(m['id']):other_flags[key] for m in markers
+        if (key:=(m.get('full'),m['layer'],m['x'],m['y'])) in other_flags}
+if len(others)!=17 or len(set(others.values()))!=17:
+    raise ValueError('Expected 17 additional independent construct dialogue flags')
 with (res/'Map/data/explore_save_map.js').open('a') as mapping:
     mapping.write('\nwindow.TOTK_EXPLORE_SAVE_MAP.forgeConstructs = '+json.dumps(forges)+';\n')
     mapping.write('window.TOTK_EXPLORE_SAVE_MAP.crystalRefineries = '+json.dumps(refineries)+';\n')
     mapping.write('window.TOTK_EXPLORE_SAVE_MAP.stewardConstructs = '+json.dumps(stewards)+';\n')
+    mapping.write('window.TOTK_EXPLORE_SAVE_MAP.otherConstructs = '+json.dumps(others)+';\n')
 constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
 assert constructs and memories
 (res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))

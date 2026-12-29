@@ -5,6 +5,7 @@ final class Probe:NSObject,WKScriptMessageHandler {
     var layers=Set<Int>()
     func userContentController(_ c:WKUserContentController,didReceive msg:WKScriptMessage){
         guard let d=msg.body as? [String:Any] else{return}
+        if d["editorVerified"] as? Bool == true {exit(0)}
         if let e=d["error"] { print(e) }
         if let label=d["label"] as? String,let n=d["canvas"] as? Int,let layer=d["layer"] as? Int,n>0 {
             print(label,layer,n,d["slot"] ?? "",d["target"] ?? "")

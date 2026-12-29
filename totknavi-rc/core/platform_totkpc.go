@@ -22,6 +22,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"unicode/utf16"
 	"unsafe"
 )
@@ -157,6 +160,19 @@ func (p *totkpcPlatform) MainBase() uintptr {
 		}
 	}
 
+	// 3. 兜底：TOTK Unbound / 1.4.3 等构建在 0x7000000000 开头不含 MOD0，且 totk.log 可能为空。
+	//    与 keys_totkpc.go Probe() 口径对齐：默认基址可读且非全零即认定为主模块基址。
+	if foundBase == 0 {
+		if buf := readMem(p.h, totkPCMainBase, 64); len(buf) >= 12 {
+			for _, b := range buf {
+				if b != 0 {
+					foundBase = totkPCMainBase
+					break
+				}
+			}
+		}
+	}
+
 	p.mu.Lock()
 	p.mainBase = foundBase
 	if foundBase != 0 {
@@ -253,6 +269,172 @@ func totkPCProcessPath(h uintptr) string {
 		return ""
 	}
 	return string(utf16.Decode(buf[:size]))
+}
+
+var (
+	modNtdllPC                      = syscall.NewLazyDLL("ntdll.dll")
+	procNtQueryInformationProcessPC = modNtdllPC.NewProc("NtQueryInformationProcess")
+)
+
+type processBasicInformationPC struct {
+	ExitStatus                   uintptr
+	PebBaseAddress               uintptr
+	AffinityMask                 uintptr
+	BasePriority                 uintptr
+	UniqueProcessId              uintptr
+	InheritedFromUniqueProcessId uintptr
+}
+
+// totkPCProcessCommandLine 通过 NtQueryInformationProcess 读取目标进程 PEB 中的 CommandLine（windows/amd64）。
+func totkPCProcessCommandLine(h uintptr) string {
+	if h == 0 {
+		return ""
+	}
+	var pbi processBasicInformationPC
+	var retLen uint32
+	status, _, _ := procNtQueryInformationProcessPC.Call(
+		h,
+		0, // ProcessBasicInformation
+		uintptr(unsafe.Pointer(&pbi)),
+		unsafe.Sizeof(pbi),
+		uintptr(unsafe.Pointer(&retLen)),
+	)
+	if status != 0 || pbi.PebBaseAddress == 0 {
+		return ""
+	}
+	// x64 PEB + 0x20 -> RTL_USER_PROCESS_PARAMETERS*
+	ppBuf := readMem(h, pbi.PebBaseAddress+0x20, 8)
+	if len(ppBuf) < 8 {
+		return ""
+	}
+	ppAddr := uintptr(binary.LittleEndian.Uint64(ppBuf))
+	if ppAddr == 0 {
+		return ""
+	}
+	// x64 RTL_USER_PROCESS_PARAMETERS + 0x70 -> UNICODE_STRING CommandLine (Length uint16, Max uint16, pad 4, Buffer uint64)
+	usBuf := readMem(h, ppAddr+0x70, 16)
+	if len(usBuf) < 16 {
+		return ""
+	}
+	byteLen := int(binary.LittleEndian.Uint16(usBuf[0:2]))
+	cmdAddr := uintptr(binary.LittleEndian.Uint64(usBuf[8:16]))
+	if byteLen <= 0 || byteLen > 32768 || byteLen%2 != 0 || cmdAddr == 0 {
+		return ""
+	}
+	raw := readMem(h, cmdAddr, byteLen)
+	if len(raw) < byteLen {
+		return ""
+	}
+	u16 := make([]uint16, byteLen/2)
+	for i := range u16 {
+		u16[i] = binary.LittleEndian.Uint16(raw[i*2 : i*2+2])
+	}
+	return string(utf16.Decode(u16))
+}
+
+// splitWinCommandLine 按 Windows 参数规则拆分命令行（支持双引号与 \" 转义）。
+func splitWinCommandLine(cmd string) []string {
+	var args []string
+	var cur strings.Builder
+	inQuote := false
+	hasToken := false
+	i := 0
+	for i < len(cmd) {
+		c := cmd[i]
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			if inQuote {
+				cur.WriteByte(c)
+			} else if hasToken {
+				args = append(args, cur.String())
+				cur.Reset()
+				hasToken = false
+			}
+			i++
+			continue
+		}
+		if c == '\\' {
+			bsCount := 0
+			for i < len(cmd) && cmd[i] == '\\' {
+				bsCount++
+				i++
+			}
+			if i < len(cmd) && cmd[i] == '"' {
+				for j := 0; j < bsCount/2; j++ {
+					cur.WriteByte('\\')
+				}
+				if bsCount%2 == 1 {
+					cur.WriteByte('"')
+				} else {
+					inQuote = !inQuote
+				}
+				hasToken = true
+				i++
+			} else {
+				for j := 0; j < bsCount; j++ {
+					cur.WriteByte('\\')
+				}
+				hasToken = true
+			}
+			continue
+		}
+		if c == '"' {
+			inQuote = !inQuote
+			hasToken = true
+			i++
+			continue
+		}
+		cur.WriteByte(c)
+		hasToken = true
+		i++
+	}
+	if hasToken {
+		args = append(args, cur.String())
+	}
+	return args
+}
+
+// parseTotkProfileArg 从游戏启动命令行提取 --profile 参数路径（支持 --profile <dir> 与 --profile=<dir>）。
+func parseTotkProfileArg(cmdLine string) string {
+	args := splitWinCommandLine(cmdLine)
+	for i := 0; i < len(args); i++ {
+		a := strings.TrimSpace(args[i])
+		low := strings.ToLower(a)
+		if low == "--profile" && i+1 < len(args) {
+			return strings.TrimSpace(args[i+1])
+		}
+		if strings.HasPrefix(low, "--profile=") {
+			return strings.TrimSpace(a[len("--profile="):])
+		}
+	}
+	return ""
+}
+
+// totkPCProcessSaveRoots 根据运行中进程推导存档根候选：
+// 若命令行带 --profile <dir>，仅返回该 profile 下的 save-tx\work 与 save（不混入 exe 同目录旧默认档）；
+// 否则按 exe 同目录 profile\save-tx\work、profile\save、save 顺序返回。
+func totkPCProcessSaveRoots(h uintptr, exePath string) []string {
+	dir := ""
+	if exePath != "" {
+		dir = filepath.Dir(exePath)
+	}
+	if profileDir := parseTotkProfileArg(totkPCProcessCommandLine(h)); profileDir != "" {
+		if !filepath.IsAbs(profileDir) && dir != "" {
+			profileDir = filepath.Join(dir, profileDir)
+		}
+		profileDir = filepath.Clean(profileDir)
+		return []string{
+			filepath.Join(profileDir, "save-tx", "work"),
+			filepath.Join(profileDir, "save"),
+		}
+	}
+	if dir == "" {
+		return nil
+	}
+	return []string{
+		filepath.Join(dir, "profile", "save-tx", "work"),
+		filepath.Join(dir, "profile", "save"),
+		filepath.Join(dir, "save"),
+	}
 }
 
 // ---- totk.exe 模块定位（ASLR 后基址）----
@@ -406,32 +588,46 @@ func (p *totkpcPlatform) LargestBlock(minMB float64) (uintptr, uintptr) {
 //	必须走"无标题 ID 布局放行"分支）。
 func (p *totkpcPlatform) SaveRoots() []string {
 	var out []string
-	if v := os.Getenv("TOTK_PC_SAVE_DIR"); v != "" {
-		out = append(out, v)
-	}
-	// ① 进程路径推导（最可靠：游戏装在哪个盘都行）
-	if p.h != 0 {
-		if exe := totkPCProcessPath(p.h); exe != "" {
-			base := filepath.Join(filepath.Dir(exe), "profile")
-			// ★ 事务目录优先：游戏运行中的新存档先写 save-tx\work，退出或提交时才合并到
-			// save\。实测 2026-10-31：save\slot_00 停留在 10-28 的旧档，而
-			// save-tx\work\slot_00 是当前这一秒的存档。**必须优先读事务目录**，
-			// 否则锚点永远是四天前的位置。
-			out = append(out, filepath.Join(base, "save-tx", "work"))
-			out = append(out, filepath.Join(base, "save"))
+	seen := map[string]bool{}
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return
+		}
+		clean := filepath.Clean(s)
+		k := strings.ToLower(clean)
+		if seen[k] {
+			return
+		}
+		if fi, err := os.Stat(clean); err == nil && fi.IsDir() {
+			seen[k] = true
+			out = append(out, clean)
 		}
 	}
-	// ② 常见盘符兜底（GUI 先起、游戏未启动时用）
+	// ① 手动覆盖与环境变量第一优先（与 Eden / Ryujinx 一致）
+	add(getTotkPCSaveDirOverride())
+	add(os.Getenv("TOTK_PC_SAVE_DIR"))
+	// ② 进程路径推导（优先解析 --profile 启动参数，其次 exe 同目录）
+	if p.h != 0 {
+		if exe := totkPCProcessPath(p.h); exe != "" {
+			for _, sub := range totkPCProcessSaveRoots(p.h, exe) {
+				add(sub)
+			}
+		}
+	}
+	// ③ 常见盘符兜底（GUI 先起、游戏未启动时用）
 	for _, drive := range []string{"C:\\", "D:\\", "E:\\", "F:\\", "G:\\", "H:\\", "I:\\", "J:\\", "K:\\", "L:\\"} {
 		for _, sub := range []string{
 			filepath.Join(drive, "TOTKPC", "profile", "save"),
 			filepath.Join(drive, "TotKPC", "profile", "save"),
+			filepath.Join(drive, "TOTKUnbound", "game", "profile", "save-tx", "work"),
+			filepath.Join(drive, "TOTKUnbound", "game", "profile", "save"),
+			filepath.Join(drive, "TOTK-Unbound", "game", "profile", "save-tx", "work"),
+			filepath.Join(drive, "TOTK-Unbound", "game", "profile", "save"),
 			filepath.Join(drive, "TOTK", "profile", "save"),
 			filepath.Join(drive, "totk", "profile", "save"),
 		} {
-			if fi, err := os.Stat(sub); err == nil && fi.IsDir() {
-				out = append(out, sub)
-			}
+			add(sub)
 		}
 	}
 	return out
@@ -444,9 +640,54 @@ func (p *totkpcPlatform) describe() string {
 	return fmt.Sprintf("pid=%d main=0x%X exe=0x%X(+0x%X)", p.pid, mb, eb, es)
 }
 
-// detectGameVersions 尝试从游戏窗口标题或 logs/totk.log 提取 PC 编译版本（如 TotK Recomp 0.4.0 +7a37fc3c）与游戏版本（如 1.2.1）。
+// parseTotkInstallJSON 解析 totk-install.json 中的 release 与 version 字段。
+func parseTotkInstallJSON(data []byte, isUnbound bool) (recompVer, gameVer string) {
+	var meta struct {
+		Release string `json:"release"`
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return "", ""
+	}
+	gameVer = strings.TrimSpace(meta.Version)
+	rel := strings.TrimSpace(meta.Release)
+	if isUnbound {
+		if rel != "" {
+			recompVer = "TOTK Unbound " + rel
+		} else {
+			recompVer = "TOTK Unbound"
+		}
+	} else if rel != "" {
+		recompVer = "TotK-Recomp " + rel
+	}
+	return recompVer, gameVer
+}
+
+// readTotkInstallMeta 从游戏目录读取 totk-install.json（并检测上层 recomplauncher.json 以识别 TOTK Unbound）。
+func readTotkInstallMeta(exeDir string) (recompVer, gameVer string) {
+	installPath := filepath.Join(exeDir, "totk-install.json")
+	data, err := os.ReadFile(installPath)
+	if err != nil {
+		return "", ""
+	}
+	isUnbound := strings.Contains(strings.ToLower(exeDir), "unbound")
+	if !isUnbound {
+		launcherPath := filepath.Join(filepath.Dir(exeDir), "recomplauncher.json")
+		if lb, err := os.ReadFile(launcherPath); err == nil {
+			var lm struct {
+				Name string `json:"name"`
+			}
+			if json.Unmarshal(lb, &lm) == nil && strings.Contains(strings.ToLower(lm.Name), "unbound") {
+				isUnbound = true
+			}
+		}
+	}
+	return parseTotkInstallJSON(data, isUnbound)
+}
+
+// detectGameVersions 尝试从游戏窗口标题、totk-install.json 或 logs/totk.log 提取 PC 编译版本（如 TotK Recomp / TOTK Unbound）与游戏版本（如 1.2.1 / 1.4.3）。
 func detectGameVersions(pid uint32, h uintptr) (recompVer, gameVer string) {
-	reRecomp := regexp.MustCompile(`(?i)(totk[\s\-_]*recomp(?:\s+v?\d+\.\d+(?:\.\d+)?(?:\s*\+[0-9a-fA-F]+)?)?)`)
+	reRecomp := regexp.MustCompile(`(?i)(totk[\s\-_]*(?:recomp|unbound)(?:\s+v?\d+\.\d+(?:\.\d+)?(?:[\-+][0-9a-zA-Z.\-]+)?)?)`)
 	reGameVer := regexp.MustCompile(`(?i)\b(1\.\d\.\d)\b`)
 
 	if title := getProcessWindowTitle(pid); title != "" {
@@ -460,8 +701,21 @@ func detectGameVersions(pid uint32, h uintptr) (recompVer, gameVer string) {
 
 	if (recompVer == "" || gameVer == "") && h != 0 {
 		if exePath := totkPCProcessPath(h); exePath != "" {
+			exeDir := filepath.Dir(exePath)
+			// 优先读取结构化的 totk-install.json（TOTK Unbound / 新版 Recomp 均生成）
+			if rv, gv := readTotkInstallMeta(exeDir); rv != "" || gv != "" {
+				if recompVer == "" {
+					recompVer = rv
+				}
+				if gameVer == "" {
+					gameVer = gv
+				}
+			}
+			if recompVer != "" && gameVer != "" {
+				return recompVer, gameVer
+			}
 			for _, logName := range []string{"totk.log", "totk.1.log"} {
-				logPath := filepath.Join(filepath.Dir(exePath), "logs", logName)
+				logPath := filepath.Join(exeDir, "logs", logName)
 				data, err := os.ReadFile(logPath)
 				if err != nil {
 					continue

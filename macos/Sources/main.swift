@@ -66,6 +66,7 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
         add(m,"重新构建当前联动入口",#selector(rebuildGame))
         add(m,"跟随林克",#selector(follow),"f")
         add(m,"同步最新存档",#selector(toggleSync))
+        add(m,"存档修改器…",#selector(openSaveEditor))
         add(m,"手机镜像",#selector(share))
         add(m,"重新载入",#selector(reload),"r")
         let h=menu(bar,"小地图")
@@ -151,6 +152,21 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
         while let end=line.firstIndex(of:10) {
             let raw=line.prefix(upTo:end);line.removeSubrange(...end)
             guard let d=try? JSONDecoder().decode([String:String].self,from:Data(raw)) else {continue}
+            if let request=d["writeRequest"], let slot=d["slot"], let selected=d["edition"] {
+                var approved=false
+                if gameRunning {
+                    message("无法写回","请先保存并退出游戏，再重新读取最新存档。")
+                } else if selected==String(edition) && sync {
+                    let alert=NSAlert()
+                    alert.messageText="写回 "+editionName(edition)+" 的 "+slot+"？"
+                    alert.informativeText="将覆盖该槽位的 progress.sav。原文件会先备份到 ~/Library/Application Support/TOTKMapMac/SaveBackups。"
+                    alert.addButton(withTitle:"取消")
+                    alert.addButton(withTitle:"备份并写回")
+                    approved = alert.runModal() == .alertSecondButtonReturn && !gameRunning
+                }
+                send((approved ? "approve " : "cancel ")+request)
+                continue
+            }
             if d["url"] != nil {send("edition \(edition)")}
             if d["selected"]==String(edition),let address=d["pair"],let url=URL(string:address) {
                 syncUI()
@@ -168,10 +184,17 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
         if webView===main && reopenMini {reopenMini=false;if !panel.isVisible {toggleHUD()}}
     }
+    @objc func openSaveEditor(){
+        showMain()
+        if main.url?.path == "/save-edit/editor.html" {return}
+        if !sync {toggleSync()}
+        guard sync else {return}
+        main.load(URLRequest(url:URL(string:origin+"/save-edit/editor.html?from=navi")!))
+    }
     @objc func reload(){ main.load(URLRequest(url:URL(string:origin+"/")!)) }
     @objc func follow(){main.evaluateJavaScript("window.LIVENAV?.toggleFollow()")}
     @objc func help(){
-        message("王国地图  ·  使用说明","地图可离线浏览。左上角切换 Switch 1 / Switch 2 / 第二探索。第二探索使用独立存档和地图标记。也可按 ⌘O 选择本地游戏 App。点击「联动启动」时自动检查并适配 MNG 构建。已匹配可直接启动，待适配会在本机编译，不兼容需更换游戏版本。进入可操作场景后点击「跟随」。选择地图标记即可设置导航目标。\n\n「存档同步」只读取最新 progress.sav，会刷新本机地图进度。可随时关闭。\n\n⌥⌘M 显示或隐藏小地图，⌥⌘L 切换鼠标穿透。拖动标题栏调整位置，拖动边缘缩放，菜单可调透明度。\n\n「手机镜像」仅在可信局域网使用，关闭共享或退出应用后失效。⌘Q 退出。\n\n地图及数据来自 yalincc/totkmap，本地适配版。")
+        message("王国地图  ·  使用说明","地图可离线浏览。左上角切换 Switch 1 / Switch 2 / 第二探索。第二探索使用独立存档和地图标记。也可按 ⌘O 选择本地游戏 App。点击「联动启动」时自动检查并适配 MNG 构建。已匹配可直接启动，待适配会在本机编译，不兼容需更换游戏版本。进入可操作场景后点击「跟随」。选择地图标记即可设置导航目标。\n\n「存档同步」只读取最新 progress.sav，会刷新本机地图进度。可随时关闭。退出游戏后，在「地图」菜单打开「存档修改器…」，核对版本和槽位后可备份并写回。\n\n⌥⌘M 显示或隐藏小地图，⌥⌘L 切换鼠标穿透。拖动标题栏调整位置，拖动边缘缩放，菜单可调透明度。\n\n「手机镜像」仅在可信局域网使用，关闭共享或退出应用后失效。⌘Q 退出。\n\n地图及数据来自 yalincc/totkmap，本地适配版。")
     }
     func syncUI(){
         syncButton.title=sync ? "同步中" : "存档同步"

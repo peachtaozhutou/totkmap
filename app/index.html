@@ -6,6 +6,17 @@
 <title>塞尔达传说：王国之泪 · 互动地图</title>
 <link rel="stylesheet" href="css/style.css?v=266">
 <link rel="stylesheet" href="voice-memories/vm-style.css?v=5">
+<style>
+.panel-head-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: auto !important; min-height: 0; padding: 2px 0 4px; }
+.brand-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.panel-title.brand-main, .brand-main { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.25; color: #f0d27a; letter-spacing: 0.4px; white-space: nowrap; }
+.brand-sub { margin: 0; font-size: 11.5px; line-height: 1.25; color: rgba(200, 207, 214, 0.72); letter-spacing: 2.25px; white-space: nowrap; }
+.site-links { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; font-size: 11.5px; font-weight: 400; line-height: 1.25; white-space: nowrap; flex-shrink: 0; color: #c8cfd6; }
+.site-links a { color: inherit; opacity: 0.62; text-decoration: none; padding: 1px 0; transition: opacity 0.15s; }
+.site-links a:hover { opacity: 1; text-decoration: underline; }
+.card-wiki-link { font-size: 12px; color: #e8c96a; opacity: 0.85; text-decoration: none; padding: 2px 6px; border-radius: 6px; white-space: nowrap; transition: opacity 0.15s, background 0.15s; }
+.card-wiki-link:hover { opacity: 1; background: rgba(232, 201, 106, 0.12); text-decoration: none; }
+</style>
 </head>
 <body>
 
@@ -43,7 +54,14 @@
   <!-- 面板头部：图层切换 + 名称开关 -->
   <div class="panel-top">
     <div class="panel-head-row">
-      <h2 class="panel-title" data-i18n="app.title">王国之泪·全能地图</h2>
+      <div class="brand-left">
+        <h2 class="panel-title brand-main" data-i18n="app.title">王国之泪·全能互动地图</h2>
+        <p class="brand-sub" data-i18n="app.subtitle">分类显示，同步进度，实时导航</p>
+      </div>
+      <nav class="site-links" aria-label="姊妹站">
+        <a href="https://botw.yalin.site" target="_blank" rel="noopener">旷野之息 ↗</a>
+        <a href="https://wiki.yalin.site" target="_blank" rel="noopener">Wiki图鉴 ↗</a>
+      </nav>
     </div>
     <div class="layer-switch" id="layerSwitch">
       <button data-layer="20" data-i18n="layer.sky">天空</button>
@@ -119,7 +137,7 @@
   </div>
 
   <footer class="side-foot">
-    <p class="foot-version">TOTKMAP V3.1.7 © 2026 yalincc</p>
+    <p class="foot-version">TOTKMAP V3.2.0 © 2026 yalincc</p>
     <p>GitHub <a href="https://github.com/yalincc/totkmap" target="_blank" rel="noopener">https://github.com/yalincc/totkmap</a></p>
   </footer>
 </aside>
@@ -133,6 +151,7 @@
     <div class="card-head" id="detailHead">
       <span class="chip" id="detailChip"></span>
       <span class="ec-head-acts">
+        <a id="detailCompLink" class="card-wiki-link" style="display:none" target="_blank" rel="noopener">图鉴 ↗</a>
         <button type="button" class="ec-expand-btn mob-only" id="detailExpand" title="展开/收起" aria-label="展开/收起" data-i18n-title="ui.expandCollapse" data-i18n-aria="ui.expandCollapse">⤢</button>
         <button class="detail-close" id="detailClose">×</button>
       </span>
@@ -695,7 +714,7 @@
 <script src="data/i18n/shrines_guide_en.js"></script>
 <script src="data/guides/shrines_guide.js"></script>
 <script src="data/guides/quests_guide.js"></script>
-<script src="data/i18n/zh.js?v=2"></script>
+<script src="data/i18n/zh.js?v=3"></script>
 <script src="data/i18n/en.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/adv-settings.js?v=5"></script>
@@ -735,11 +754,11 @@
 <script src="js/task/task-done.js?v=234"></script>
 <script src="js/task/task-panel.js?v=264"></script>
 <!-- 图鉴站地址（联动「查看图鉴」按钮 / 对站跳转）：正式图鉴站地址配置后填写，留空则按钮不显示 -->
-<script>window.TOTK_COMPENDIUM_URL = '';</script>
+<script>window.TOTK_COMPENDIUM_URL = 'https://wiki.yalin.site';</script>
 <script src="js/save-parser.js?v=8"></script>
 <script src="js/card-layout.js?v=302"></script>
-<script src="data/changelog.js?v=28"></script>
-<script src="js/app.js?v=386"></script>
+<script src="data/changelog.js?v=30"></script>
+<script src="js/app.js?v=389"></script>
 <script src="voice/voice-custom.js?v=1"></script>
 <script src="voice/voice-nav.js?v=14"></script>
 <!-- 声之记忆（240 条）独立可插拔模块：独立文件夹与进度隔离，不进入左侧栏 -->
@@ -774,7 +793,24 @@
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js?v=11', { updateViaCache: 'none' })
+    // 本地镜像 / 浮窗模式（/botw/）直读硬盘无需 SW，主动卸载旧 SW 并清理 totk-* 缓存桶（根治 /pos?t= 膨胀）
+    if (location.pathname.indexOf('/botw/') === 0) {
+      navigator.serviceWorker.getRegistrations()
+        .then(function (regs) {
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        })
+        .catch(function () {});
+      if ('caches' in window && caches.keys) {
+        caches.keys().then(function (keys) {
+          return Promise.all(
+            keys.filter(function (k) { return k.indexOf('totk-') === 0; })
+                .map(function (k) { return caches.delete(k); })
+          );
+        }).catch(function () {});
+      }
+      return;
+    }
+    navigator.serviceWorker.register('sw.js?v=12', { updateViaCache: 'none' })
       .then(function (reg) {
         /* 检查到新 SW 装好了就提示一次刷新。
            用自定义事件而不是 confirm()：confirm 在页面加载时弹出来很突兀，

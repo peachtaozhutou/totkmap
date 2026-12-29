@@ -64,6 +64,89 @@ def receive(sock):
         except (ValueError, OverflowError):
             continue
 
+# Only the Mac editor can obtain a ticket. The ordinary /save endpoint remains read-only.
+editLock = threading.Lock()
+editTicket = None
+pendingWrite = None
+
+def editSnapshot():
+    if not sync:
+        raise ValueError('请先开启地图的存档同步。')
+    candidates = [(p.stat().st_mtime_ns,p) for p in saveRoot.glob('*/slot_*/progress.sav')]
+    if not candidates:
+        raise ValueError('当前版本没有可编辑的存档。')
+    stamp, path = max(candidates)
+    if (time.time_ns()-stamp < 10**9 or path.resolve()!=path or not path.is_file()
+            or not 2307552 <= path.stat().st_size < 16*1024**2
+            or sum(t==stamp for t,_ in candidates)!=1):
+        raise ValueError('最新存档尚未稳定或无法确定唯一槽位，请退出游戏后重新读取。')
+    data = path.read_bytes()
+    if path.stat().st_mtime_ns!=stamp or data[:4]!=b'\x04\x03\x02\x01':
+        raise ValueError('存档正在变化或格式不正确。')
+    return (edition,stamp,path,data)
+
+def checkEdit(ticket, data):
+    if not ticket or not editTicket or ticket!=editTicket[0] or editSnapshot()!=editTicket[1]:
+        raise ValueError('版本或存档已改变，请重新读取后编辑。')
+    _,_,path,old = editTicket[1]
+    if len(data)!=len(old) or data[:40]!=old[:40] or data==old:
+        raise ValueError('存档长度、文件头异常或没有修改。')
+    for i in range(40,len(old)-7,8):
+        if old[i:i+4]!=data[i:i+4]:
+            raise ValueError('存档字段不匹配。')
+        if old[i:i+4]==b'\x14\x71\xdb\xa3':
+            if old[i:i+8]!=data[i:i+8]: break
+            return path,old
+    raise ValueError('存档结构异常。')
+
+def writeCopy(path, data):
+    with path.open('xb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    if path.read_bytes()!=data:
+        raise OSError('copy verification failed')
+
+def writeEdit(ticket, data):
+    global pendingWrite, editTicket
+    with editLock:
+        path,_ = checkEdit(ticket,data)
+        if pendingWrite:
+            raise ValueError('已有写回请求等待确认。')
+        request = secrets.token_hex(16)
+        event = threading.Event()
+        pendingWrite = [request,event,False]
+        selected=str(edition)
+    try:
+        notify(writeRequest=request,edition=selected,slot=path.parent.name)
+        event.wait(90)
+        with editLock:
+            if not pendingWrite[2]:
+                raise ValueError('未确认写回，或游戏正在运行。')
+            path,old = checkEdit(ticket,data)
+            backup = support/'SaveBackups'/str(edition)/path.relative_to(saveRoot).parent/(time.strftime('%Y%m%d-%H%M%S')+'-'+request[:8])/'progress.sav'
+            backup.parent.mkdir(parents=True,exist_ok=False)
+            writeCopy(backup,old)
+            tmp = path.with_name('.progress-'+request+'.tmp')
+            try:
+                writeCopy(tmp,data)
+                checkEdit(ticket,data)
+                os.replace(tmp,path)
+                editTicket = None
+            finally:
+                tmp.unlink(missing_ok=True)
+            return dict(ok=True,targets=[path.parent.name],backup=str(backup),message='已写回 '+path.parent.name+'，继续编辑请重新读取。')
+    finally:
+        with editLock:
+            pendingWrite = None
+
+def answerWrite(command):
+    with editLock:
+        if pendingWrite and command in ('approve '+pendingWrite[0], 'cancel '+pendingWrite[0]):
+            pendingWrite[2] = command.startswith('approve ')
+            pendingWrite[1].set()
+
+
 def latest():
     if not sync: return None
     files = []
@@ -169,6 +252,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             size = int(self.headers.get('Content-Length', '0'))
         except ValueError:
             size = 0
+        if path=='/save/write':
+            if (not self.auth() or not self.local or not 2307552 <= size < 16*1024**2
+                    or self.headers.get('Content-Type')!='application/octet-stream'):
+                self.close_connection=True
+                return self.reply({},403)
+            try:
+                result=writeEdit(self.headers.get('X-Edit-Ticket'),self.rfile.read(size))
+            except ValueError as error:
+                return self.reply(dict(error=str(error)),409)
+            except OSError:
+                return self.reply(dict(error='读取、备份或写入失败，请检查磁盘空间和权限。'),500)
+            return self.reply(result)
         if (not self.auth() or path not in ('/target', '/completion', '/shared-marks', '/ui-prefs')
                 or (path == '/completion' and not self.local)
                 or not 0 < size <= (8192 if path == '/target' else 32768 if path == '/shared-marks' else 2**21)):
@@ -246,6 +341,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.local and parse_qs(urlsplit(self.path).query).get('phoneAudio') == ['1']:
                 phoneAudioUntil = time.monotonic() + 3
             return self.reply(snapshot(self.local))
+        if path=='/save/edit' and self.local:
+            global editTicket
+            try:
+                with editLock:
+                    loaded=editSnapshot()
+                    ticket=secrets.token_hex(24)
+                    editTicket=(ticket,loaded)
+                return self.reply(loaded[3],mime='application/octet-stream',headers={'X-Edit-Ticket':ticket})
+            except (OSError,ValueError):
+                return self.reply({},409)
         if path=='/save' and self.local:
             f=latest()
             if f:
@@ -303,6 +408,8 @@ if __name__=='__main__':
         for line in sys.stdin:
             cmd=line.strip()
             if cmd=='stop':break
+            if cmd.startswith(('approve ','cancel ')):
+                answerWrite(cmd)
             if cmd in ('edition 1','edition 2','edition 3'):
                 if (edition==3) != (cmd=='edition 3'):
                     closeLAN()
@@ -310,17 +417,21 @@ if __name__=='__main__':
                     with targetLock:
                         goal=None
                         targetRev+=1
-                sync=False
-                with markLock:
+                with editLock, markLock:
+                    sync=False
+                    editTicket=None
                     edition = int(cmd[-1])
-                saveRoot = profiles / {1:'TOTK',2:'TOTK2',3:'TOTK2/SecondQuest'}[edition] / 'profile/save'
+                    saveRoot = profiles / {1:'TOTK',2:'TOTK2',3:'TOTK2/SecondQuest'}[edition] / 'profile/save'
                 last = dragon_sample = progress = None
                 notify(selected=str(edition),pair='http://127.0.0.1:18766/pair/'+secret)
             if cmd=='sync':
                 sync=True
                 f=latest()
                 notify(slot=f[1].parent.name if f else '')
-            if cmd=='nosync':sync=False;progress=None
+            if cmd=='nosync':
+                with editLock:
+                    sync=False
+                    progress=editTicket=None
             if cmd=='unshare':closeLAN()
             if cmd.startswith('share '):
                 closeLAN()

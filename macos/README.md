@@ -9,7 +9,13 @@ bash 构建王国地图.command
 open 王国地图.app
 ```
 
-脚本从 app/ 复制地图，生成图标和四龙轨道数据，编译 Swift，进行本机签名并校验。重复构建时上一版保存在 macos/out/previous。联动需要保留仓库目录结构，将生成的 App 留在仓库根目录。数据基于 yalincc/totkmap V3.1.7。
+脚本从 app/ 复制地图，生成图标和四龙轨道数据，编译 Swift，进行本机签名并校验。重复构建时上一版保存在 macos/out/previous。联动需要保留仓库目录结构，将生成的 App 留在仓库根目录。数据基于 yalincc/totkmap V3.2.0。
+
+## Mac 存档修改器
+
+保存并退出游戏，选好版本，在「地图」菜单打开「存档修改器…」。启用存档同步后会自动读取最新槽位。修改并预览后，点「写回游戏存档」，在 Mac 弹窗中核对版本和槽位，选择「备份并写回」。继续编辑前请重新读取。常规地图同步只读，手机和手动导入的文件不能直接写回。
+
+仅替换当前 MNG 版本下读取时的 `profile/save/<用户>/<槽位>/progress.sav`。存档在编辑期间发生改变、切换版本、关闭同步或检测到游戏运行时会拒绝写回。原件保存在 `~/Library/Application Support/TOTKMapMac/SaveBackups/<版本>/<用户>/<槽位>/<时间和编号>/progress.sav`，版本 1、2、3 依次对应 Switch 1、Switch 2 和第二探索。需要恢复时先退出游戏，保留当前文件，再将备份复制回对应版本和槽位。
 
 ## 游戏联动（可选）
 
@@ -45,3 +51,5 @@ python3 Tests/dragons.py
 安装 Node.js 后，可用 `node Tests/audio_route.js` 验证主地图、小地图和手机的播报切换。
 
 真实存档解析可用 python3 Tests/check.py --save（需要 Node.js）。Tests/editions.py 依赖本机三款游戏和第二探索联动入口。
+
+安装 Node.js 并编译上面的 WebKit 测试程序后，运行 `python3 Tests/writeback.py --webkit`。测试需要三个版本各一份本地存档，仅在临时副本中模拟确认和写回。

@@ -7,6 +7,51 @@
 > **摘要块 = 发布正文**：每个版本开头那段「摘要」就是 GitHub Release 正文的内容源，发布时直接复制，
 > 不另起炉灶改写。规范见 [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md)（V2.7.0 起生效，旧版本不回填）。
 
+## TOTKMAP V3.2.0 — 修复本地小窗缓存膨胀导致黑屏（2026-12-29）
+
+> **摘要（Release 正文用这几条 · TOTKmap V3.2.0）**
+> - 修复本地小窗缓存无限膨胀导致黑屏的问题
+> - 优化本地地图访问策略，不再缓存实时定位数据
+
+- **Service Worker 白名单与本地免 SW（`app/sw.js` `SW_VER=v1.9.4-221` / `app/index.html`）**：Debug #77 实锤本地同源 `/botw/` 下旧 `sw.js` 兜底 `cacheFirst` 将每 600ms 的 `/pos?t=...` 无限写入 `CacheStorage`（用户 `.overlay-webview2` 膨胀至 7.19 GB / 102 万文件）；改为静态目录严格白名单并跳过 `?t=` 与 `no-store` 响应，`/botw/` 本地模式不注册 SW 并主动卸载旧 SW 与清理 `totk-*` 缓存桶。
+
+---
+
+## TOTKnavi v4.1.6 — 自动识别整合包 `--profile` 存档路径（2026-12-29）
+
+> **摘要（Release 正文用这几条 · TOTKnavi v4.1.6）**
+> - 支持自动识别整合包启动器的 --profile 存档路径
+
+- **整合包 `--profile` 存档兼容与优先级修复（`totknavi-rc/core/platform_totkpc.go` / `keys_totkpc.go` / `platform_totkpc_test.go`）**：通过 `NtQueryInformationProcess` 读取运行中 `totk.exe` 命令行，支持解析 `--profile <dir>` / `--profile=<dir>`（含中文与空格路径），命中时仅使用该 profile 下的 `save-tx\work` 与 `save`（不再混入 `exe` 同目录旧默认档）；恢复手动覆盖（`save_dirs.json` / `TOTK_PC_SAVE_DIR`）为第一优先，与 Eden / Ryujinx 一致；`totkpcPlatform.SaveRoots()` 同步复用以保证锚点读取一致；补齐单测并全部通过。
+
+---
+
+## TOTKMAP V3.1.8 & TOTKnavi v4.1.5 — 存档修改图鉴切换官方图、安全写回存档与存档页修复（2026-12-28）
+
+> **摘要（Release 正文用这几条 · TOTKmap V3.1.8）**
+> - 存档修改新增图鉴切换官方图与一键全解锁功能
+> - 存档修改支持直连导航自动读档与安全写回游戏存档
+
+> **摘要（Release 正文用这几条 · TOTKnavi v4.1.5）**
+> - 修复运行中旧自定义目录覆盖新游戏存档的问题
+> - 新增安全写回存档接口、游玩时长读取与上次存档记忆
+
+- **存档修改器图鉴切换官方图（`app/js/save-writer.js` / `app/save-edit/{editor.html,save-edit.js,save-edit.css}`）**：基于 `CompletismHashes.COMPENDIUM_STATUS`（509 条表内 4 字节标量枚举）新增「已解锁换官方」（仅 `TakePhoto → Buy`，保留收集进度）与「全解锁官方」（全部设为 `Buy`）；接入撤销栈、修改记录单项撤销、重置与预览汇总；补齐 `murmurhash3js.min.js` 与 `totk_save_hashes.js` 依赖加载。
+- **直连导航自动读档与安全写回（`totknavi-rc/core/save_write.go` / `server.go` / `app/save-edit/*`）**：新增本机限定 `POST /save/write`（校验魔数/表尾/长度、自动备份原档到 `save-backup/totknavi-YYYYMMDD-HHMMSS/`、`.tmp` 原子替换、PC 版自动双同步 `save-tx\work\` 与 `save\<账号>\`；游戏运行中不硬拦并明确提示先读档勿先保存）；`?from=navi` 自动读取最新存档，预览弹层新增「写回游戏存档」。
+- **存档目录优先级修复与 UI 整洁对齐（`totknavi-rc/core/keys_totkpc.go` / `app.go` / `AdvancedView.vue`）**：运行中进程目录永远第一优先于旧自定义目录并忽略不存在目录；核心上线自动重拉 `/save-dirs`；新增 `last_save.json` 上次存档记忆与 PC 版 `profile\playtime.txt` 游玩时长读取（无时长自动隐藏占位符）；「打开存档修改器」收紧为「存档修改」；三行手动目录常驻「清除」按钮严格对齐。
+- **缓存与清单**：`SW_VER = v1.9.4-220`；同步 `MAP-README.txt`、`app/index.html`、`app/data/changelog.js` 至 `V3.1.8`。
+
+---
+
+## TOTKnavi v4.1.4 — 兼容 TOTK Unbound 1.4.3 编译版（2026-12-28）
+
+> **摘要（Release 正文用这几条 · TOTKnavi v4.1.4）**
+> - 新增 TOTK Unbound 1.4.3 编译版自动识别与兼容支持
+
+- **TOTK Unbound 1.4.3 兼容（`totknavi-rc/core/platform_totkpc.go` / `platform_totkpc_test.go`）**：`MainBase()` 新增第 3 级可读非零兜底（解决 Unbound `1.4.3` 在 `0x7000000000` 不含 `MOD0` 且 `totk.log` 为空时返回 `0` 的问题）；`detectGameVersions()` 支持优先读取 `totk-install.json` 并结合上层 `recomplauncher.json` 识别 `TOTK Unbound` 与游戏版本；未运行盘符兜底追加 `TOTKUnbound\game\profile\{save-tx\work,save}` 存档路径；UI 文案保持不变，已通过 `go test` 与实机 `builtin-1.4.3`（10/10 静态链）验证。
+
+---
+
 ## TOTKMAP V3.1.7 & TOTKnavi v4.1.3 — 全三层区域探索度、地名发现统计与离线瓦片自检（2026-12-26）
 
 > **摘要（Release 正文用这几条 · TOTKmap V3.1.7）**

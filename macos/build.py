@@ -149,6 +149,29 @@ def patch_map(file,old,new,count=1):
     text=path.read_text()
     if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
     path.write_text(text.replace(old,new))
+editor='save-edit/save-edit.js'
+patch_map(editor,"var NAVI = 'http://127.0.0.1:8766';","var NAVI = location.origin;")
+patch_map(editor,'function loadFromArrayBuffer(buf, source) {','function loadFromArrayBuffer(buf, source, ticket) {')
+patch_map(editor,'state.source = source;',"""state.source = source;
+    state.editTicket = ticket || '';
+    state.pending = null;""")
+patch_map(editor,"NAVI + '/save?t='","NAVI + '/save/edit?t='")
+patch_map(editor,"return r.arrayBuffer(); })\n        .then(function (ab)", """var ticket = r.headers.get('X-Edit-Ticket');
+          return r.arrayBuffer().then(function (ab) { return {ab:ab, ticket:ticket}; }); })
+        .then(function (result)""")
+patch_map(editor,"loadFromArrayBuffer(ab, 'navi');","loadFromArrayBuffer(result.ab, 'navi', result.ticket);")
+patch_map(editor,"'Content-Type': 'application/octet-stream'","'Content-Type': 'application/octet-stream', 'X-Edit-Ticket': state.editTicket")
+patch_map(editor,"state.source !== 'navi'","state.source !== 'navi' || !state.editTicket")
+patch_map(editor,"var count = (res.body.targets","state.editTicket = '';\n            var count = (res.body.targets")
+patch_map(editor,'自动备份 + 双目录同步','退出游戏后确认，自动备份')
+patch_map(editor,'正在向 totknavi 要最新存档…','正在读取当前版本的最新存档…')
+patch_map(editor,'连不上 totknavi</b>，可直接点击左边「选择存档文件」。','无法读取</b>，请在 Mac 地图开启存档同步，退出游戏并稍候重试。')
+patch_map(editor,'写回失败（连不上 totknavi）','写回失败（本机连接中断）')
+patch_map(editor,'navi 直连','Mac 本机')
+patch_map(editor,"if (!res.body || !res.body.ok) {","if (!res.body || !res.body.ok) {\n              $('previewMask').classList.add('hidden');")
+patch_map(editor,'通过本机 totknavi 安全写回游戏存档（自动备份 + save/save-tx 双目录同步 + 原子替换）','Mac 本机确认后备份并替换当前槽位')
+patch_map('save-edit/editor.html','totknavi 读取','读取当前存档')
+patch_map('save-edit/editor.html','通过本机 totknavi 安全写回游戏存档（自动备份 + 双目录同步）','退出游戏后确认写回，自动备份原存档')
 patch_map('index.html','<head>',"""<head>
 <script>window.mapScope="__MARK_SCOPE__";window.mapConstructIDs="""+json.dumps(constructs)+""";</script>
 <script src="shared-marks.js"></script>""")

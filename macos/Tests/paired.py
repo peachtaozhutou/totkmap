@@ -32,6 +32,9 @@ setInterval(() => {
     if (!Array.isArray(TOTK.state.visitedLocations)) return;
     fetch('/test-locations',{method:'POST',body:JSON.stringify({
       locations:TOTK.state.visitedLocations,
+      forgeFlags:TOTK_EXPLORE_SAVE_MAP.forgeConstructs,
+      stewardIds:Object.keys(TOTK_EXPLORE_SAVE_MAP.stewardConstructs),
+      otherIds:Object.keys(TOTK_EXPLORE_SAVE_MAP.otherConstructs),
       others:Object.keys(TOTK_EXPLORE_SAVE_MAP.otherConstructs).filter(id=>TOTK.state.done[id]),
       stewards:TOTK_MARKERS.filter(m=>m.full==='魔像-管家魔像' && TOTK.state.done[m.id]).map(m=>String(m.id)),
       refineries:Object.keys(TOTK_EXPLORE_SAVE_MAP.crystalRefineries).filter(id=>TOTK.state.done[id]),
@@ -58,20 +61,20 @@ while any(client.poll() is None for client in clients):
 assert s.progress and s.goal and s.goal['name'] == 'from phone'
 assert s.displayPrefs[s.markScope()]['data']['selectedByLayer'] is not None
 assert phone.report['locations'] == s.progress[1]['visitedLocations']
-mapping=(s.root/'data/explore_save_map.js').read_text().split('window.TOTK_EXPLORE_SAVE_MAP.forgeConstructs = ')[1]
-flags=s.json.JSONDecoder().raw_decode(mapping)[0]
+flags=phone.report['forgeFlags']
+assert len(flags)==11
 expected={key for key,flag in flags.items() if flag in phone.report['locations']}
 assert expected==set(phone.report['forges'])==set(flags).intersection(s.progress[1]['doneIds'])
 print('Forge Construct sync',s.edition,len(expected))
 refineries={'2110','8742','8721','8791'}
 assert set(phone.report['refineries'])==refineries.intersection(s.progress[1]['doneIds'])
 print('Crystal Refinery sync',s.edition,phone.report['refineries'])
-stewards=s.json.JSONDecoder().raw_decode(mapping.split('window.TOTK_EXPLORE_SAVE_MAP.stewardConstructs = ')[1])[0]
+stewards=phone.report['stewardIds']
 automatic=set(stewards) | {'8742','8791'}
 assert len(automatic)==25
 assert set(phone.report['stewards'])==automatic.intersection(s.progress[1]['doneIds'])
 print('Steward sync',s.edition,len(phone.report['stewards']))
-others=s.json.JSONDecoder().raw_decode(mapping.split('window.TOTK_EXPLORE_SAVE_MAP.otherConstructs = ')[1])[0]
+others=phone.report['otherIds']
 assert len(others)==17
 assert set(phone.report['others'])==set(others).intersection(s.progress[1]['doneIds'])
 print('Other construct sync',s.edition,len(phone.report['others']))

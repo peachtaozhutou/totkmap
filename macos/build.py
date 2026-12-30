@@ -19,7 +19,7 @@ if not (res/'Map').exists():
 for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-layer.js']:
     s=Path('../app',rel).read_text()
     if rel=='index.html':
-        s=s.replace("if ('serviceWorker' in navigator)",'if (false)').replace('</body>','<script src="audio-route.js"></script><script src="desktop.js"></script></body>')
+        s=s.replace('</body>','<script src="audio-route.js"></script><script src="desktop.js"></script></body>')
     s=s.replace("'http://127.0.0.1:8766'","location.origin").replace("'http://127.0.0.1:8766/progress?", "'/progress?")
     if rel=='js/dragon-layer.js':
         # Drop expired markers even when freshness elapsed between two polls.
@@ -55,91 +55,10 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
 import json
 memories=json.JSONDecoder().raw_decode((res/'Map/voice-memories/vm-data.js').read_text().split('window.TOTK_VM_DATA = ',1)[1])[0]
 markers=json.JSONDecoder().raw_decode((res/'Map/data/markers.js').read_text().split('window.TOTK_MARKERS = ',1)[1])[0]
-# Use the same flags as location discovery, without adding to the discovery total.
-# Map x/y correspond to Leaflet lat/lng. Match by layer as well as coordinates.
-locations=json.JSONDecoder().raw_decode((res/'Map/data/locations_index.js').read_text().split('window.TOTK_LOCATIONS_INDEX = ',1)[1])[0]
-forge_flags={(loc['layer'],loc['lat'],loc['lng']):loc['h'] for loc in locations
-             if loc['id'].endswith(' (Forge Construct)')}
-forges={str(m['id']):forge_flags[m['layer'],m['x'],m['y']] for m in markers
-        if m.get('full')=='魔像-制炼魔像'}
-if len(forge_flags)!=11 or len(forges)!=11 or len(set(forges.values()))!=11:
-    raise ValueError('Expected 11 unique Forge Construct markers and save flags')
-# The attendant and refinery share a position but have separate GameData flags.
-# HaveTalked.Npc_Zonau_Golem_Servant_{BaseCamp_01,FirstIsland_22}
-attendants={'IsAccessed_BatteryExchangeObj_BaseCamp':'0x9447b5c9',
-            'IsAccessed_BatteryExchangeObj_FirstSkyIsland':'0x84337991'}
-refineries={}
-for loc in locations:
-    if not loc['id'].endswith(' (Crystal Refinery)'): continue
-    talk=attendants[loc['id'].split()[0]]
-    for kind,flag in [('特殊NPC-电池制造机',loc['h']),('魔像-管家魔像',talk)]:
-        marker,=[m for m in markers if m.get('full')==kind and
-                 (m['layer'],m['x'],m['y'])==(loc['layer'],loc['lat'],loc['lng'])]
-        refineries[str(marker['id'])]=flag
-if len(refineries)!=4 or len(set(refineries.values()))!=4:
-    raise ValueError('Expected two Crystal Refineries and their two attendants')
-# Additional HaveTalked.Npc_Zonau_Golem_Servant_* flags, matched by layer and position.
-# Exclude MainField0001 (no dialogue flag) and the three shared FirstIsland_10 sites.
-steward_flags={
-    (19, 1956.28, -812.74): '0xd431985e',  # Minus0021
-    (19, 2911.47, -3830.18): '0xe3f43f6d',  # Minus0002
-    (19, -1864.33, -3471.46): '0x96f4c964',  # Minus0005
-    (19, 1928.65, -808.44): '0x0306313e',  # Minus0001
-    (18, 1908.7, 944.5): '0x8bbe3757',  # Shrine_00
-    (18, 520.23, 2399.95): '0x0baaea9b',  # Shrine_01
-    (19, -1884.26, -3480.97): '0xcba3e2eb',  # Minus0025
-    (19, 2472.19, -3207.99): '0x035bbb75',  # Minus0003
-    (19, 2945.48, -3848.86): '0xa3d83b51',  # Minus0022
-    (19, -2395.51, 1639.75): '0xacab9d10',  # Minus0006
-    (19, 1229.32, 1795.7): '0x44684120',  # Minus0008
-    (19, 3339.68, 2945.76): '0x0ba4eb21',  # Minus0010
-    (19, -1580.83, 3987.67): '0x00c8c7f8',  # Minus0007
-    (19, -562.49, 3296.99): '0x117ff1a0',  # Minus0004
-    (19, -594.22, 3256.12): '0x9f76622d',  # Minus0024
-    (19, 2207.73, 3561.93): '0x7b9edc39',  # Minus0009
-    (20, -2014.17, 231.18): '0xfcb06c47',  # SkyIsland0002
-    (20, -780.38, -2335.06): '0xf46eba11',  # SkyIsland0001
-    (20, 808.34, 4474.33): '0x495a96f9',  # SkyIsland0003
-    (20, 1310.45, 449.86): '0x87b35ae2',  # FirstIsland_00
-    (20, 1027.74, 441.31): '0x3aa371e4',  # FirstIsland_11
-    (20, 1282.09, 508.46): '0x676a2fb8',  # FirstIsland_19
-    (20, 800.44, 453.67): '0x74f20fe4',  # FirstIsland_20
-}
-stewards={str(m['id']):steward_flags[pos] for m in markers
-          if m.get('full')=='魔像-管家魔像' and
-          (pos:=(m['layer'],m['x'],m['y'])) in steward_flags}
-if len(stewards)!=23 or len(set(stewards.values()) | set(refineries.values()))!=27:
-    raise ValueError('Expected 23 additional independent Steward Construct flags')
-# HaveTalked.Npc_Zonau_Golem_Servant_* for the six other construct roles.
-# Mineru has no unique dialogue flag for the Spirit Temple marker.
-other_flags={
-    ('魔像-管理魔像', 19, 2122.85, 868): '0xb7ee00d0',  # ZonauChallenge_00
-    ('魔像-锻造魔像', 19, 3375.75, 1356.91): '0x02153694',  # ZonauChallenge_01
-    ('魔像-采矿魔像', 19, 3367.41, 1334): '0x9e26b7d5',  # ZonauChallenge_02
-    ('魔像-猎人魔像', 20, 1088.35, 167.16): '0xb165bf49',  # FirstIsland_02
-    ('魔像-料理魔像', 20, 1173.8, 115.97): '0xdc6b1be4',  # FirstIsland_03
-    ('魔像-猎人魔像', 20, 1545.34, 421.7): '0x80b3d234',  # FirstIsland_04
-    ('魔像-木匠魔像', 20, 1560.07, 291.61): '0x133bd068',  # FirstIsland_06
-    ('魔像-木匠魔像', 20, 1682.22, 434.24): '0xc75bd335',  # FirstIsland_07
-    ('魔像-采矿魔像', 20, 1646.29, 475.1): '0x3ee9fb8f',  # FirstIsland_08
-    ('魔像-木匠魔像', 20, 1548.55, 296.02): '0xad0971b8',  # FirstIsland_12
-    ('魔像-木匠魔像', 20, 1262.95, 767.71): '0xa39b596d',  # FirstIsland_13
-    ('魔像-木匠魔像', 20, 1554.09, 296.72): '0xe579f70e',  # FirstIsland_14
-    ('魔像-采矿魔像', 20, 1641.84, 430.55): '0xef4e64aa',  # FirstIsland_15
-    ('魔像-采矿魔像', 20, 1665.27, 487.15): '0x1a52e0d2',  # FirstIsland_16
-    ('魔像-猎人魔像', 20, 1624.73, 602.4): '0x2f61265f',  # FirstIsland_17
-    ('魔像-木匠魔像', 20, 1364.99, 632.53): '0x8627adb0',  # FirstIsland_18
-    ('魔像-木匠魔像', 20, 979.68, 158.26): '0x35030ff9',  # FirstIsland_23
-}
-others={str(m['id']):other_flags[key] for m in markers
-        if (key:=(m.get('full'),m['layer'],m['x'],m['y'])) in other_flags}
-if len(others)!=17 or len(set(others.values()))!=17:
-    raise ValueError('Expected 17 additional independent construct dialogue flags')
-with (res/'Map/data/explore_save_map.js').open('a') as mapping:
-    mapping.write('\nwindow.TOTK_EXPLORE_SAVE_MAP.forgeConstructs = '+json.dumps(forges)+';\n')
-    mapping.write('window.TOTK_EXPLORE_SAVE_MAP.crystalRefineries = '+json.dumps(refineries)+';\n')
-    mapping.write('window.TOTK_EXPLORE_SAVE_MAP.stewardConstructs = '+json.dumps(stewards)+';\n')
-    mapping.write('window.TOTK_EXPLORE_SAVE_MAP.otherConstructs = '+json.dumps(others)+';\n')
+# V3.2.1 loads the 55 save flags directly from the shared upstream map.
+index=(res/'Map/index.html').read_text()
+if index.count('src="data/construct_save_map.js')!=1 or not (res/'Map/data/construct_save_map.js').is_file():
+    raise ValueError('Expected one upstream construct save map')
 constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
 assert constructs and memories
 (res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))

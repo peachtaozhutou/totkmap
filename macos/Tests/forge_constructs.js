@@ -4,7 +4,7 @@ const ctx = vm.createContext({console,TextDecoder,ArrayBuffer,DataView,Uint8Arra
 ctx.window = ctx;
 const root = '../王国地图.app/Contents/Resources/Map/';
 for (const file of ['vendor/murmurhash3js.min.js','data/totk_save_hashes.js',
-  'data/locations_index.js','data/markers.js','data/explore_save_map.js','js/save-parser.js']) {
+  'data/locations_index.js','data/markers.js','data/explore_save_map.js','data/construct_save_map.js','js/save-parser.js']) {
   vm.runInContext(fs.readFileSync(root+file,'utf8'),ctx);
 }
 const parser = ctx.TOTKSaveParser, map = ctx.TOTK_EXPLORE_SAVE_MAP;

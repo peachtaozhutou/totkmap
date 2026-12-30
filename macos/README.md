@@ -9,7 +9,7 @@ bash 构建王国地图.command
 open 王国地图.app
 ```
 
-脚本从 app/ 复制地图，生成图标和四龙轨道数据，编译 Swift，进行本机签名并校验。重复构建时上一版保存在 macos/out/previous。联动需要保留仓库目录结构，将生成的 App 留在仓库根目录。数据基于 yalincc/totkmap V3.2.0。
+脚本从 app/ 复制地图，生成图标和四龙轨道数据，编译 Swift，进行本机签名并校验。重复构建时上一版保存在 macos/out/previous。联动需要保留仓库目录结构，将生成的 App 留在仓库根目录。数据基于 yalincc/totkmap V3.2.1。魔像和电池制造机的存档标记直接使用上游共享映射表。
 
 ## Mac 存档修改器
 

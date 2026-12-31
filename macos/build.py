@@ -150,6 +150,8 @@ patch_map('js/app.js','    setMarkerDoneState: setMarkerDoneState,',"""    setMa
     },""")
 shutil.copyfile('Sources/audio-route.js',res/'Map/audio-route.js')
 shutil.copyfile('Sources/desktop.js',res/'Map/desktop.js')
+with (res/'Map/css/style.css').open('a', encoding='utf-8') as style:
+    style.write('\n' + Path('Sources/sidebar.css').read_text(encoding='utf-8'))
 shutil.copyfile('Sources/service.py',res/'service.py')
 version=re.search(r"var VERSION = 'TOTKMAP V([0-9.]+)'", (res/'Map/js/app.js').read_text())[1]
 info=dict(CFBundleExecutable='KingdomMap',CFBundleName='王国地图',CFBundleDisplayName='王国地图',CFBundlePackageType='APPL',CFBundleIdentifier='local.zhuzaiou.kingdommap',CFBundleShortVersionString=version,CFBundleVersion=version,CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True,LSMinimumSystemVersion='14.0',NSLocalNetworkUsageDescription='启用手机镜像后，允许同一局域网的设备浏览地图和位置。',NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True))

@@ -1,0 +1,23 @@
+/* Keep the category controls and a few rows visible when progress expands.
+   Only the two lists should scroll, not the fold button or save controls. */
+#panel #explorePane, #panel #materialPane {
+  flex: 1 0 116px;
+}
+#panel .layer-toolbar, #panel .progress-head, #panel .progress-list > * {
+  flex: none;
+}
+#panel .progress-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#panel .progress-section.collapsed {
+  flex: none;
+}
+#panel .progress-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: -16px;
+  padding-inline: 16px;
+}

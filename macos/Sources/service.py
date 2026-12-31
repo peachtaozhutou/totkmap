@@ -107,6 +107,23 @@ def writeCopy(path, data):
     if path.read_bytes()!=data:
         raise OSError('copy verification failed')
 
+def pruneSaveBackups(newest):
+    """Keep three successful originals across rotating slots per edition and user."""
+    import re
+    account = newest.parents[2]
+    if account.resolve()!=account:
+        return
+    candidates=[]
+    for path in account.glob('slot_*/*/progress.sav'):
+        if (path==newest or path.resolve()!=path or not path.is_file()
+                or not re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}',path.parent.name)):
+            continue
+        candidates.append((path.stat().st_mtime_ns,path))
+    for _,path in sorted(candidates,reverse=True)[2:]:
+        if path.resolve()==path and list(path.parent.iterdir())==[path]:
+            path.unlink()
+            path.parent.rmdir()
+
 def writeEdit(ticket, data):
     global pendingWrite, editTicket
     with editLock:
@@ -135,6 +152,10 @@ def writeEdit(ticket, data):
                 editTicket = None
             finally:
                 tmp.unlink(missing_ok=True)
+            try:
+                pruneSaveBackups(backup)
+            except OSError as error:
+                print('未清理旧存档备份',error,file=sys.stderr)
             return dict(ok=True,targets=[path.parent.name],backup=str(backup),message='已写回 '+path.parent.name+'，继续编辑请重新读取。')
     finally:
         with editLock:

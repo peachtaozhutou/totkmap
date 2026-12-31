@@ -15,11 +15,14 @@ final class Probe:NSObject,WKScriptMessageHandler {
     }
 }
 let config=WKWebViewConfiguration()
+if #available(macOS 14, *) { config.preferences.inactiveSchedulingPolicy = .none }
 config.websiteDataStore = .nonPersistent()
 config.userContentController.add(Probe(),name:"mapStatus")
-let web=WKWebView(frame:NSRect(x:0,y:0,width:700,height:600),configuration:config)
+let role=CommandLine.arguments.dropFirst().first
+let size=role=="main" ? (1200,800) : role=="phone" ? (390,844) : role=="hud" ? (320,320) : (700,600)
+let web=WKWebView(frame:NSRect(x:0,y:0,width:CGFloat(size.0),height:CGFloat(size.1)),configuration:config)
 let win=NSWindow(contentRect:web.frame,styleMask:[.borderless],backing:.buffered,defer:false)
 win.contentView=web
 web.load(URLRequest(url:URL(string:readLine()!)!))
-DispatchQueue.main.asyncAfter(deadline:.now()+16){exit(1)}
+DispatchQueue.main.asyncAfter(deadline:.now()+((["main","hud","phone"].contains(role ?? "")) ? 160 : 16)){exit(1)}
 app.run()

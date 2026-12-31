@@ -9,7 +9,13 @@ bash 构建王国地图.command
 open 王国地图.app
 ```
 
-脚本从 app/ 复制地图，生成图标和四龙轨道数据，编译 Swift，进行本机签名并校验。重复构建时上一版保存在 macos/out/previous。联动需要保留仓库目录结构，将生成的 App 留在仓库根目录。数据基于 yalincc/totkmap V3.2.1。魔像和电池制造机的存档标记直接使用上游共享映射表。
+脚本从 app/ 复制地图，生成图标和四龙轨道数据，编译 Swift，进行本机签名并校验。重复构建时上一版保存在 macos/out/previous。联动需要保留仓库目录结构，将生成的 App 留在仓库根目录。数据基于 yalincc/totkmap V3.2.4。魔像和电池制造机的存档标记直接使用上游共享映射表。
+
+## 室内地图与备份管理
+
+开启「跟随」和「自动切层」后，主地图、小地图和配对手机都会在进入风、火、水、雷四大神殿或浮空海拉鲁城堡时自动对准当前位置。缩放不足时自动放大，离开后恢复原缩放。手动调整的缩放优先。小地图底部显示地点和楼层，导航时同时显示距离。城堡按三维区域判断，楼层重叠时保持当前楼层以避免来回切换。
+
+每个构建目录保留上一版地图在 `out/previous`。成功更新后会清理旧构建脚本生成且通过签名校验的历史地图备份。写回成功后，每个游戏版本和存档用户跨槽位保留最近 3 份自动备份。手动另存的文件不参与轮换。
 
 ## Mac 存档修改器
 
@@ -37,11 +43,13 @@ Switch 1 和 Switch 2 原版共用进度，第二探索独立保存。两套记�
 在 macos 目录执行，下面的测试不需要真实游戏或存档。
 
 ```sh
+python3 Tests/backups.py
 python3 Tests/bridge_manager_test.py
 python3 Tests/quest_profiles.py
 python3 Tests/audio_route.py
 python3 Tests/check.py
 swiftc Tests/Web.swift -o out/webtest
+python3 Tests/dungeons.py
 python3 Tests/shared_marks.py
 python3 Tests/dragons.py
 ```

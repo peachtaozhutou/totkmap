@@ -94,6 +94,15 @@ patch_map('save-edit/editor.html','通过本机 totknavi 安全写回游戏存�
 patch_map('index.html','<head>',"""<head>
 <script>window.mapScope="__MARK_SCOPE__";window.mapConstructIDs="""+json.dumps(constructs)+""";</script>
 <script src="shared-marks.js"></script>""")
+patch_map('js/dungeon-layer.js','    onPlayerPos: onPlayerPos,',
+          '    getPlayerBand: function () { return lastAutoBand; },\n    onPlayerPos: onPlayerPos,')
+positionCall='window.TOTK_DUNGEON_LAYER.onPlayerPos(pos.gx, -pos.gy, pos.gz + 105, renderLayer());'
+patch_map('js/live.js',positionCall,positionCall+'''
+      window.macDungeonFollow(window.TOTK_DUNGEON_LAYER, map, pos,
+        follow && !followDrifted && autoLayer && layerLock == null);''')
+# The delayed initial follow zoom must not undo indoor focus on the first poll.
+patch_map('js/live.js','if (map && map.setView) map.setView(map.getCenter(), 6,',
+          'if (map && map.setView && !window.TOTK_DUNGEON_LAYER?.getPlayerBand()) map.setView(map.getCenter(), 6,')
 patch_map('js/live.js','window.routeMapAudio(p);','window.sharedMarks?.poll(p); window.routeMapAudio(p);')
 # Upstream poll() and init() must share the preferences publisher.
 patch_map('js/live.js','  function init() {','  var pushUiPrefs;\n  function init() {')
@@ -150,16 +159,8 @@ if Path('out/Map.icns').exists():
 (stage/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
 run(['codesign','--force','--sign','-',stage])
 run(['codesign','--verify','--strict',stage])
-if app.exists():
-    assert plistlib.loads((app/'Contents/Info.plist').read_bytes())['CFBundleIdentifier']==info['CFBundleIdentifier']
-    prev=out/'previous'
-    if prev.exists(): prev.rename(Path(tempfile.mkdtemp(dir=out))/'previous')
-    app.rename(prev)
-try:
-    stage.rename(app)
-except OSError:
-    if not app.exists() and 'prev' in locals(): prev.rename(app)
-    raise
+from update_backup import install
+install(stage,app,out)
 (stage.parent/'.DS_Store').unlink(missing_ok=True)
 stage.parent.rmdir()
 print(app)

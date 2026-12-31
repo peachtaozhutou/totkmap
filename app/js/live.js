@@ -70,9 +70,9 @@
               layer: 18, verified: false, source: '-' };
   var target = null;                  // {x,y,name,type,layer} 服务端目标
   var follow = false, followDrifted = false, driftPos = null, autoLayer = true, arriveM = ARRIVE_DEF, holdSec = HOLD_DEF, paused = false;
-  var lastProgGen = null, lastProgFetch = 0;   // 存档进度代次（服务端 /pos.progressGen）
-  var lastManualGen = -1, lastManualFetch = 0, manualSyncInit = false; // 手动标记代次（/pos.manualMarksGen）
-  var lastUiPrefsGen = -1, lastUiPrefsFetch = 0, uiPrefsInit = false, uiPrefsPushTimer = null, applyingUiPrefs = false;
+  var lastProgGen = null, lastProgFetch = 0, progFetching = false;   // 存档进度代次（服务端 /pos.progressGen）
+  var lastManualGen = -1, lastManualFetch = 0, manualSyncInit = false, manualFetching = false; // 手动标记代次（/pos.manualMarksGen）
+  var lastUiPrefsGen = -1, lastUiPrefsFetch = 0, uiPrefsInit = false, uiPrefsFetching = false, uiPrefsPushTimer = null, applyingUiPrefs = false;
   var isMiniWindow = /[?&]mini=1(?:&|$)/.test(location.search);
   var isUiPrefsReceiver = isMiniWindow;
   var uiPrefsSyncEnabled = (function () {
@@ -500,8 +500,7 @@
       var hudY = Math.round(-pos.mx);
       var hudZ = Math.round(pos.gz);
       var s = pos.located
-        ? (isEn ? ('X ' + hudX + ' · Y ' + hudY + ' · ' + lName + (layerLock != null ? ' 🔒' : '') + ' · Alt ' + hudZ)
-                : ('X ' + hudX + ' · Y ' + hudY + ' · ' + lName + (layerLock != null ? ' 🔒' : '') + ' · 高度 ' + hudZ))
+        ? (hudX + ', ' + hudY + ', ' + hudZ + ' · ' + lName + (layerLock != null ? ' 🔒' : ''))
         : (pos.online ? (isEn ? 'Coords -- (waiting for player)' : '位置 --（等待玩家位置）')
                       : (isEn ? 'Coords -- (service not connected)' : '位置 --（未连接定位服务）'));
       if (posEl.textContent !== s) posEl.textContent = s;
@@ -529,11 +528,18 @@
     if (aEl) aEl.classList.toggle('hidden', !arrivedShown || paused);
   }
 
+  function tr(key, fb, args) {
+    var s = (window.I18N && typeof window.I18N.t === 'function') ? window.I18N.t(key, fb) : fb;
+    if (args && args.length) {
+      for (var i = 0; i < args.length; i++) s = String(s).replace('{' + i + '}', args[i]);
+    }
+    return s;
+  }
   function toast(msg) {
     if (T && T.state) {
       // 复用 app.js 的 toast
       var t = $('toast');
-      if (t) { t.innerHTML = msg; t.classList.remove('hidden'); clearTimeout(toastTimer);
+      if (t) { t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastTimer);
         toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 2400); return; }
     }
     alert(msg);
@@ -710,7 +716,7 @@
       }
       if (!autoLayer && !autoLayerWarned) {
         autoLayerWarned = true;
-        toast('提示：自动切层已关闭，不会跟随玩家切换层级');
+        toast(tr('toast.liveAutoLayerOffHint', '提示：自动切层已关闭，不会跟随玩家切换层级'));
       }
       autoSwitchLayer();
     } else {
@@ -740,18 +746,21 @@
       var localTs = (localMp && Number(localMp.updatedAt)) || 0;
       var srvGen = p.manualMarksGen;
       var nowMM = Date.now();
-      if (srvGen > localTs && srvGen !== lastManualGen && nowMM - lastManualFetch > 800) {
-        lastManualGen = srvGen;
+      if (srvGen > localTs && srvGen !== lastManualGen && !manualFetching && nowMM - lastManualFetch > 800) {
+        var reqManualGen = srvGen;
+        manualFetching = true;
         lastManualFetch = nowMM;
         fetch(LIVE_API + '/manual-marks?t=' + nowMM, { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (res) {
             if (res && res.ok && res.data && typeof _appMM.applyRemoteManualProfiles === 'function') {
-              res.data.updatedAt = res.updatedAt || srvGen;
+              res.data.updatedAt = res.updatedAt || reqManualGen;
               _appMM.applyRemoteManualProfiles(res.data);
+              lastManualGen = reqManualGen;
             }
+            manualFetching = false;
           })
-          .catch(function () {});
+          .catch(function () { manualFetching = false; });
       } else if (!manualSyncInit && localMp && localTs > srvGen) {
         manualSyncInit = true;
         pushManualMarks(localMp);
@@ -764,23 +773,30 @@
       var srvUPGen = p.uiPrefsGen;
       var nowUP = Date.now();
       if (!uiPrefsInit) {
-        uiPrefsInit = true;
         if (srvUPGen > 0) {
-          lastUiPrefsGen = srvUPGen;
-          lastUiPrefsFetch = nowUP;
-          fetch(LIVE_API + '/ui-prefs?t=' + nowUP, { cache: 'no-store' })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (res) {
-              if (res && res.ok && res.data && typeof _appUP.applyRemoteUiPrefs === 'function') {
-                applyingUiPrefs = true;
-                try { _appUP.applyRemoteUiPrefs(res.data); } finally { applyingUiPrefs = false; }
-              }
-            }).catch(function () {});
-        } else if (typeof _appUP.getUiPrefs === 'function') {
-          pushUiPrefs(_appUP.getUiPrefs());
+          if (!uiPrefsFetching && nowUP - lastUiPrefsFetch > 600) {
+            var reqUPInitGen = srvUPGen;
+            uiPrefsFetching = true;
+            lastUiPrefsFetch = nowUP;
+            fetch(LIVE_API + '/ui-prefs?t=' + nowUP, { cache: 'no-store' })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (res) {
+                if (res && res.ok && res.data && typeof _appUP.applyRemoteUiPrefs === 'function') {
+                  applyingUiPrefs = true;
+                  try { _appUP.applyRemoteUiPrefs(res.data); } finally { applyingUiPrefs = false; }
+                  lastUiPrefsGen = reqUPInitGen;
+                  uiPrefsInit = true;
+                }
+                uiPrefsFetching = false;
+              }).catch(function () { uiPrefsFetching = false; });
+          }
+        } else {
+          uiPrefsInit = true;
+          if (typeof _appUP.getUiPrefs === 'function') pushUiPrefs(_appUP.getUiPrefs());
         }
-      } else if (srvUPGen > 0 && srvUPGen !== lastUiPrefsGen && nowUP - lastUiPrefsFetch > 600) {
-        lastUiPrefsGen = srvUPGen;
+      } else if (srvUPGen > 0 && srvUPGen !== lastUiPrefsGen && !uiPrefsFetching && nowUP - lastUiPrefsFetch > 600) {
+        var reqUPGen = srvUPGen;
+        uiPrefsFetching = true;
         lastUiPrefsFetch = nowUP;
         fetch(LIVE_API + '/ui-prefs?t=' + nowUP, { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.json() : null; })
@@ -788,8 +804,10 @@
             if (res && res.ok && res.data && typeof _appUP.applyRemoteUiPrefs === 'function') {
               applyingUiPrefs = true;
               try { _appUP.applyRemoteUiPrefs(res.data); } finally { applyingUiPrefs = false; }
+              lastUiPrefsGen = reqUPGen;
             }
-          }).catch(function () {});
+            uiPrefsFetching = false;
+          }).catch(function () { uiPrefsFetching = false; });
       }
     }
     if (typeof window.TOTK_CLEAN_COORD === 'function') {
@@ -798,8 +816,9 @@
     /* 进度代次变化（游戏内保存 → 存档更新）→ 立即重新拉取存档进度（回归 BOTWmap 方式） */
     if (p && typeof p.progressGen === 'string' && p.progressGen && p.progressGen !== lastProgGen) {
       var _n = Date.now();
-      if (_n - lastProgFetch > 1000) {
-        lastProgGen = p.progressGen;
+      if (!progFetching && _n - lastProgFetch > 1000) {
+        var reqProgGen = p.progressGen;
+        progFetching = true;
         lastProgFetch = _n;
         var _app = window.TOTK_APP || {};
         fetch(LIVE_API + '/save?t=' + _n, { cache: 'no-store' })
@@ -809,13 +828,16 @@
             return r.arrayBuffer().then(function (buf) { return { buf: buf, slot: slot }; });
           })
           .then(function (o) {
-            if (!o || !window.TOTKSaveParser || typeof _app.applyAutoSave !== 'function') return;
-            var parsed = window.TOTKSaveParser.parse(o.buf);
-            if (parsed && parsed.ok) {
-              _app.applyAutoSave(parsed, window.TOTKSaveParser.collect(parsed), o.slot);
+            if (o && window.TOTKSaveParser && typeof _app.applyAutoSave === 'function') {
+              var parsed = window.TOTKSaveParser.parse(o.buf);
+              if (parsed && parsed.ok) {
+                _app.applyAutoSave(parsed, window.TOTKSaveParser.collect(parsed), o.slot);
+                lastProgGen = reqProgGen;
+              }
             }
+            progFetching = false;
           })
-          .catch(function () {});
+          .catch(function () { progFetching = false; });
       }
     }
     if (!paused && window.EXPLORE_AUTO && typeof window.EXPLORE_AUTO.onTick === 'function') {
@@ -831,6 +853,9 @@
       window.VoiceMemories.feedPos({
         x: pos.mx, y: pos.my, z: pos.gz, layer: renderLayer(), located: pos.located
       });
+    }
+    if (!paused && pos.located && window.TOTK_DUNGEON_LAYER && typeof window.TOTK_DUNGEON_LAYER.onPlayerPos === 'function') {
+      window.TOTK_DUNGEON_LAYER.onPlayerPos(pos.gx, -pos.gy, pos.gz + 105, renderLayer());
     }
     tickArrival();
     redraw();
@@ -898,7 +923,9 @@
     pendingSwitchCount = 0;
     T.switchLayer(targetLayer, true);
     if (Date.now() - teleportTS > 2000) {
-      toast('已自动切换到' + (LAYER_NAME[targetLayer] || targetLayer) + '层');
+      var lKey = targetLayer === 20 ? 'layer.sky' : (targetLayer === 19 ? 'layer.depths' : 'layer.surface');
+      var lNm = tr(lKey, LAYER_NAME[targetLayer] || String(targetLayer));
+      toast(tr('toast.liveAutoLayerSwitched', '已自动切换到{0}层', [lNm]));
     }
     if (follow && !paused) followCenter();
     return;
@@ -1051,12 +1078,12 @@
     if ($('zoomLocate')) $('zoomLocate').classList.toggle('active', active);
   }
   function toggleFollow() {
-    if (pos.mx == null) { toast('尚未获取玩家位置'); return false; }
+    if (pos.mx == null) { toast(tr('toast.liveNoPos', '尚未获取玩家位置')); return false; }
     if (!follow) {
       follow = true;
       lsSet(LS_FOLLOW, '1');
       if ($('npFollow')) $('npFollow').checked = true;
-      toast('已开启：视图跟随玩家（拖动可暂离，移动自动回中）');
+      toast(tr('toast.liveFollowOnTip', '已开启：视图跟随玩家（拖动可暂离，点击定位恢复）'));
     }
     followDrifted = false;
     driftPos = null;
@@ -1084,8 +1111,8 @@
 
   /* ---------------- 导航目标 ---------------- */
   function navigate(opts) {
-    if (!pos.online) { toast('实时定位服务未连接（TOTKNavi 未启动）'); return false; }
-    if (!pos.located) { toast('尚未获取玩家位置（请先进入游戏可操作）'); return false; }
+    if (!pos.online) { toast(tr('toast.liveOffline', '实时定位服务未连接（TOTKNavi 未启动）')); return false; }
+    if (!pos.located) { toast(tr('toast.liveNoPosGame', '尚未获取玩家位置（请先进入游戏可操作）')); return false; }
     var tz = (opts.z != null && !isNaN(opts.z)) ? Number(opts.z) : null;
     var body = {
       id: opts.id != null ? opts.id : null,
@@ -1165,7 +1192,7 @@
     mirrorShown = true;
     el.classList.remove('hidden');
     b.classList.add('on');
-    if (!lastLanUrl) toast('未检测到本地定位服务，请先启动 TOTKnavi');
+    if (!lastLanUrl) toast(tr('toast.mirrorNoService', '未检测到本地定位服务，请先启动 TOTKnavi'));
   }
   function hideMirror() {
     mirrorShown = false;
@@ -1185,35 +1212,35 @@
       input.value = '';
       img.removeAttribute('src');
       img.style.display = 'none';
-      if (hint) hint.textContent = '未检测到本地定位服务，请先启动 TOTKnavi';
+      if (hint) hint.textContent = tr('mirror.hintOffline', '未检测到本地定位服务，请先启动 TOTKnavi');
       return;
     }
     input.value = url;
     img.style.display = '';
     img.onerror = function () { img.style.display = 'none'; };
     img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=' + encodeURIComponent(url);
-    if (hint) hint.textContent = '手机打开后：红点跟随 / 点图标导航 / 收集进度与电脑一致';
+    if (hint) hint.textContent = tr('mirror.hintOnline', '手机打开后：红点跟随 / 点图标导航 / 收集进度与电脑一致');
   }
   function copyMirrorUrl() {
     var input = $('mirrorUrl');
-    if (!input || !input.value) { toast('暂无可复制的链接'); return; }
+    if (!input || !input.value) { toast(tr('toast.mirrorNoUrl', '暂无可复制的链接')); return; }
     input.focus();
     input.select();
     input.setSelectionRange(0, 99999);
     var ok = false;
     try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-    toast(ok ? '链接已复制 · 手机需与电脑在同一 WiFi' : '复制失败，请长按选择复制');
+    toast(ok ? tr('toast.mirrorCopied', '链接已复制 · 手机需与电脑在同一 WiFi') : tr('toast.mirrorCopyFail', '复制失败，请长按选择复制'));
   }
 
   /* 导航按钮切换：同一目标再次点击 = 停止导航 */
   function toggleNav(opts) {
-    if (!pos.online) { toast('实时定位服务未连接（TOTKNavi 未启动）'); return 'offline'; }
-    if (!pos.located) { toast('尚未获取玩家位置（请先进入游戏可操作）'); return 'offline'; }
+    if (!pos.online) { toast(tr('toast.liveOffline', '实时定位服务未连接（TOTKNavi 未启动）')); return 'offline'; }
+    if (!pos.located) { toast(tr('toast.liveNoPosGame', '尚未获取玩家位置（请先进入游戏可操作）')); return 'offline'; }
     var cur = target;
     var sameById = (cur && cur.id != null && opts.id != null && cur.id === opts.id);
     if (cur && (sameById || (cur.name === (opts.name || '') && cur.x === opts.x && cur.y === opts.y))) {
       clearNav();
-      toast('已停止导航：' + (opts.name || '目标'));
+      toast(tr('toast.liveNavStopped', '已停止导航：{0}', [opts.name || '']));
       return 'stopped';
     }
     navigate(opts);
@@ -1223,17 +1250,17 @@
 
   function endNav() {
     paused = false;
-    if ($('npPause')) $('npPause').textContent = '暂停';
+    if ($('npPause')) $('npPause').textContent = tr('nav.pause', '暂停');
     clearNav();
-    toast('已结束导航');
+    toast(tr('toast.liveNavEnded', '已结束导航'));
   }
 
   function togglePause() {
     paused = !paused;
-    if ($('npPause')) $('npPause').textContent = paused ? '继续' : '暂停';
+    if ($('npPause')) $('npPause').textContent = paused ? tr('nav.resume', '继续') : tr('nav.pause', '暂停');
     if (paused) arrivedShown = false;
     setStatus();
-    toast(paused ? '已暂停自动行为（切层/到达提示）' : '已继续');
+    toast(paused ? tr('toast.livePaused', '已暂停自动行为') : tr('toast.liveResumed', '已继续'));
   }
 
   /* ---------------- 面板装配 ---------------- */
@@ -1304,7 +1331,7 @@
       cAuto.addEventListener('change', function () {
         autoLayer = this.checked;
         lsSet(LS_AUTOLAYER, autoLayer ? '1' : '0');
-        toast(autoLayer ? '已开启：跟随玩家自动切层' : '已关闭自动切层');
+        toast(autoLayer ? tr('toast.liveAutoLayerOn', '已开启：跟随玩家自动切层') : tr('toast.liveAutoLayerOff', '已关闭自动切层'));
       });
     }
     var cFol = $('npFollow');
@@ -1317,7 +1344,7 @@
         lsSet(LS_FOLLOW, follow ? '1' : '0');
         if (follow && pos.mx != null) centerOnPlayer();
         setLocateBtns();
-        toast(follow ? '已开启：视图跟随玩家' : '已关闭视图跟随');
+        toast(follow ? tr('toast.liveFollowOn', '已开启：视图跟随玩家') : tr('toast.liveFollowOff', '已关闭视图跟随'));
       });
     }
     var bPause = $('npPause');
@@ -1325,7 +1352,7 @@
     var bEnd = $('npEnd');
     if (bEnd) bEnd.addEventListener('click', endNav);
     var bClear = $('npClear');
-    if (bClear) bClear.addEventListener('click', function () { clearNav(); toast('已清除目标'); });
+    if (bClear) bClear.addEventListener('click', function () { clearNav(); toast(tr('toast.liveTargetCleared', '已清除目标')); });
     var bLoc = $('npLocate');
     if (bLoc) bLoc.addEventListener('click', toggleFollow);
     /* 面板可拖动（按住头部；收起按钮除外），拖动后转为 left/top 定位 */

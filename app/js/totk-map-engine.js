@@ -26,6 +26,8 @@
 
   /* ---------------- 悬停 Tooltip（共用 #matCanvasTooltip） ---------------- */
   var TooltipEl = null;
+  var TooltipOwner = null;
+  var LastMouseClient = { x: 0, y: 0 };
   function getTooltipEl() {
     if (!TooltipEl) {
       var el = document.getElementById('matCanvasTooltip');
@@ -49,6 +51,7 @@
     el.style.display = 'block';
   }
   function hideTooltip() {
+    TooltipOwner = null;
     if (TooltipEl) TooltipEl.style.display = 'none';
   }
 
@@ -238,9 +241,32 @@
     if (this._map) this._map._schedDraw();
     return this;
   };
-  Polyline.prototype.bindTooltip = function () { return this; };
-  Polyline.prototype.openTooltip = function () { return this; };
-  Polyline.prototype.closeTooltip = function () { return this; };
+  Polyline.prototype.bindTooltip = function (txt, opts) {
+    this._tip = (txt != null && txt !== '') ? String(txt) : null;
+    this._tipOpts = opts || {};
+    return this;
+  };
+  Polyline.prototype.unbindTooltip = function () {
+    this.closeTooltip();
+    this._tip = null;
+    this._tipOpts = null;
+    return this;
+  };
+  Polyline.prototype.openTooltip = function (cx, cy) {
+    if (!this._tip) return this;
+    var tx = (cx != null) ? cx : LastMouseClient.x;
+    var ty = (cy != null) ? cy : LastMouseClient.y;
+    showTooltipText(this._tip, tx, ty);
+    TooltipOwner = this;
+    return this;
+  };
+  Polyline.prototype.closeTooltip = function () {
+    if (TooltipOwner === this) hideTooltip();
+    return this;
+  };
+  Polyline.prototype.isTooltipOpen = function () {
+    return TooltipOwner === this && !!(TooltipEl && TooltipEl.style.display !== 'none');
+  };
 
   function Polygon(latlngs, opts) {
     Emitter.call(this);
@@ -281,6 +307,7 @@
     return this;
   };
   CircleMarker.prototype.remove = function () {
+    this.closeTooltip();
     if (this._map) { var m = this._map; this._onRemove(m); m._schedDraw(); }
     return this;
   };
@@ -289,9 +316,11 @@
     if (this._map) this._map._schedDraw();
     return this;
   };
-  CircleMarker.prototype.bindTooltip = function () { return this; };
-  CircleMarker.prototype.openTooltip = function () { return this; };
-  CircleMarker.prototype.closeTooltip = function () { return this; };
+  CircleMarker.prototype.bindTooltip = Polyline.prototype.bindTooltip;
+  CircleMarker.prototype.unbindTooltip = Polyline.prototype.unbindTooltip;
+  CircleMarker.prototype.openTooltip = Polyline.prototype.openTooltip;
+  CircleMarker.prototype.closeTooltip = Polyline.prototype.closeTooltip;
+  CircleMarker.prototype.isTooltipOpen = Polyline.prototype.isTooltipOpen;
 
   /* DOM Marker（供任务/实时定位/龙图标/声之记忆等少数动态元素使用，同帧同步定位） */
   function DomMarker(latlng, opts) {
@@ -443,6 +472,8 @@
     this._exploreLayers = [];
     this._matLayers = [];
     this._liveOverlay = null;
+    this._underlay = null;
+    this._overlayHook = null;
     this._rafDraw = 0;
     this._flyRaf = 0;
     this._isDragging = false;
@@ -478,6 +509,20 @@
   TotkCanvasMap.prototype.setLiveOverlay = function (fn) {
     this._liveOverlay = (typeof fn === 'function') ? fn : null;
     this.draw({ dynamicOnly: true });
+    return this;
+  };
+
+  TotkCanvasMap.prototype.setUnderlay = function (fn) {
+    this._underlay = (typeof fn === 'function') ? fn : null;
+    this._invalidateStatic();
+    this._schedDraw();
+    return this;
+  };
+
+  TotkCanvasMap.prototype.setOverlayHook = function (fn) {
+    this._overlayHook = (typeof fn === 'function') ? fn : null;
+    this._invalidateStatic();
+    this._schedDraw();
     return this;
   };
 
@@ -897,13 +942,20 @@
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
       if (a.vis && a.vis.indexOf(z) < 0) continue;
+      var dgnAreaState = (root.TOTK_DUNGEON_LAYER && root.TOTK_DUNGEON_LAYER.getAreaRenderState)
+        ? root.TOTK_DUNGEON_LAYER.getAreaRenderState(a)
+        : null;
+      if (dgnAreaState === 'hide') continue;
       var ax = view.x + a.y * view.scale;
       var ay = view.y + a.x * view.scale;
       if (ax < -pad || ax > w + pad || ay < -pad || ay > h + pad) continue;
-      cands.push({ a: a, x: ax, y: ay });
+      cands.push({ a: a, x: ax, y: ay, dim: dgnAreaState === 'dim' });
     }
     if (!cands.length) return;
-    cands.sort(function (u, v) { return (u.a.prio || 5) - (v.a.prio || 5); });
+    cands.sort(function (u, v) {
+      if (!!u.dim !== !!v.dim) return u.dim ? 1 : -1;
+      return (u.a.prio || 5) - (v.a.prio || 5);
+    });
     ctx.save();
     var disp = (root.TOTK_ADV && root.TOTK_ADV.s && root.TOTK_ADV.s.display) || {};
     var areaScale = disp.areaSizeScale || 1.0;
@@ -915,7 +967,7 @@
     ctx.lineJoin = 'round';
     var boxes = this._areaBoxes;
     var icons = iconBoxes || [];
-    var offsets = [[0, 0], [0, -24], [0, 24], [-28, 0], [28, 0]];
+    var offsets = [[0, 0], [0, -24], [0, 24], [-28, 0], [28, 0], [0, -38], [0, 38], [-38, -18], [38, -18]];
     function overlapsAny(bx1, by1, bx2, by2, arr) {
       for (var n = 0; n < arr.length; n++) {
         var b = arr[n];
@@ -956,8 +1008,8 @@
         chosen = [c.x, c.y, fx1, fy1, fx2, fy2];
         hitIconFallback = true;
       }
-      boxes.push([chosen[2], chosen[3], chosen[4], chosen[5]]);
-      ctx.globalAlpha = (hitIconFallback ? 0.58 : 1.0) * areaAlphaBase;
+      if (!c.dim) boxes.push([chosen[2], chosen[3], chosen[4], chosen[5]]);
+      ctx.globalAlpha = (c.dim ? 0.22 : (hitIconFallback ? 0.58 : 1.0)) * areaAlphaBase;
       ctx.lineWidth = 3;
       if (a.unvisited) {
         ctx.fillStyle = '#ffda85';
@@ -1028,6 +1080,7 @@
     this._h = ch;
     try {
       this._drawTiles(sctx);
+      if (this._underlay) this._underlay(sctx, this);
       this._drawVectors(sctx);
       var allIconBoxes = [];
       for (var i = 0; i < this._exploreLayers.length; i++) {
@@ -1053,11 +1106,16 @@
         var dw = (icSz[0] || 26) / 2 + 2, dh = (icSz[1] || 26) / 2 + 2;
         allIconBoxes.push([dx - dw, dy - dh, dx + dw, dy + dh]);
       }
+      if (root.TOTK_DUNGEON_LAYER && root.TOTK_DUNGEON_LAYER.getIconBoxes) {
+        var dgnBoxes = root.TOTK_DUNGEON_LAYER.getIconBoxes(this);
+        for (var dbi = 0; dbi < dgnBoxes.length; dbi++) allIconBoxes.push(dgnBoxes[dbi]);
+      }
       this._drawAreaLabels(sctx, allIconBoxes);
       for (var i2 = 0; i2 < this._exploreLayers.length; i2++) {
         if (this._exploreLayers[i2]._renderLabels) this._exploreLayers[i2]._renderLabels(sctx);
       }
       for (var j = 0; j < this._matLayers.length; j++) this._matLayers[j]._renderOn(sctx);
+      if (this._overlayHook) this._overlayHook(sctx, this);
     } finally {
       this.view.x = origVx;
       this.view.y = origVy;
@@ -1161,11 +1219,23 @@
       var spt = self._screenToStaticPt(pt);
       var ll = self.containerPointToLatLng(pt);
       var ev = { originalEvent: e, containerPoint: pt, layerPoint: pt, latlng: ll };
+      /* 点击优先级：1) 神殿跨层胶囊与本层点位 → 2) 探索/宝箱层 → 3) 材料层 → 4) 他层淡显神殿点 */
+      if (root.TOTK_DUNGEON_LAYER && root.TOTK_DUNGEON_LAYER.handleMapClick && root.TOTK_DUNGEON_LAYER.handleMapClick(ev, true)) {
+        return;
+      }
       for (var i = self._exploreLayers.length - 1; i >= 0; i--) {
         if (self._exploreLayers[i]._handleClick(spt, ev)) return;
       }
       for (var j = self._matLayers.length - 1; j >= 0; j--) {
         if (self._matLayers[j]._handleClick(spt, ev)) return;
+      }
+      if (root.TOTK_DUNGEON_LAYER && root.TOTK_DUNGEON_LAYER.handleMapClick && root.TOTK_DUNGEON_LAYER.handleMapClick(ev, false)) {
+        return;
+      }
+      var hitVec = self._hitVector(pt, true);
+      if (hitVec) {
+        hitVec.fire('click', ev);
+        return;
       }
       self.fire('click', ev);
     });
@@ -1236,13 +1306,123 @@
     });
   };
 
+  function distToSegSq(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay;
+    var lenSq = dx * dx + dy * dy;
+    if (lenSq <= 0.0001) {
+      var ex = px - ax, ey = py - ay;
+      return ex * ex + ey * ey;
+    }
+    var t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    var cx = ax + t * dx, cy = ay + t * dy;
+    var fx = px - cx, fy = py - cy;
+    return fx * fx + fy * fy;
+  }
+
+  function pointInRing(lat, lng, ring) {
+    var inside = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var yi = ring[i].lat, xi = ring[i].lng;
+      var yj = ring[j].lat, xj = ring[j].lng;
+      var intersect = ((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function hasVecListener(v, name) {
+    return !!(v && v._ev && v._ev[name] && v._ev[name].length > 0);
+  }
+
+  TotkCanvasMap.prototype._hitVector = function (pt, requireClick) {
+    if (!this._vectors || !this._vectors.length) return null;
+    var view = this.view;
+    var scale = view.scale || 1;
+    var ll = this.containerPointToLatLng(pt);
+    var px = pt.x, py = pt.y;
+    var vecs = this._vectors;
+
+    /* Pass 1: CircleMarker 与 Polyline（优先于面状 Polygon，避免轨迹线被洞穴轮廓挡住） */
+    for (var i = vecs.length - 1; i >= 0; i--) {
+      var v = vecs[i];
+      if (!v || v._isPolygon) continue;
+      var o = v.options || {};
+      if (o.interactive === false) continue;
+      if (requireClick) {
+        if (!hasVecListener(v, 'click')) continue;
+      } else {
+        if (!v._tip && !hasVecListener(v, 'click') && !hasVecListener(v, 'mousemove') && !hasVecListener(v, 'mouseover') && !hasVecListener(v, 'mouseout')) continue;
+      }
+      if (v._isCircle) {
+        var cx = view.x + v._latlng.lng * scale;
+        var cy = view.y + v._latlng.lat * scale;
+        var r = Math.max(8, (o.radius || 5) + 4);
+        var dx = px - cx, dy = py - cy;
+        if (dx * dx + dy * dy <= r * r) return v;
+      } else if (v._latlngs && v._latlngs.length > 1) {
+        var tol = Math.max(7, (o.weight || 2.5) / 2 + 5);
+        var wMargin = tol / scale;
+        var bb = v._bbox;
+        if (bb && (ll.lat < bb[0] - wMargin || ll.lat > bb[1] + wMargin || ll.lng < bb[2] - wMargin || ll.lng > bb[3] + wMargin)) continue;
+        var tolSq = tol * tol;
+        var pts = v._latlngs;
+        for (var j = 1; j < pts.length; j++) {
+          var ax = view.x + pts[j - 1].lng * scale;
+          var ay = view.y + pts[j - 1].lat * scale;
+          var bx = view.x + pts[j].lng * scale;
+          var by = view.y + pts[j].lat * scale;
+          if (distToSegSq(px, py, ax, ay, bx, by) <= tolSq) return v;
+        }
+      }
+    }
+
+    /* Pass 2: Polygon（洞穴 / 天空洞穴轮廓，evenodd 与 ctx.fill('evenodd') 一致） */
+    for (var k = vecs.length - 1; k >= 0; k--) {
+      var pg = vecs[k];
+      if (!pg || !pg._isPolygon || !pg._rings || !pg._rings.length) continue;
+      var po = pg.options || {};
+      if (po.interactive === false) continue;
+      if (requireClick) {
+        if (!hasVecListener(pg, 'click')) continue;
+      } else {
+        if (!pg._tip && !hasVecListener(pg, 'click') && !hasVecListener(pg, 'mousemove') && !hasVecListener(pg, 'mouseover') && !hasVecListener(pg, 'mouseout')) continue;
+      }
+      var pbb = pg._bbox;
+      if (pbb && (ll.lat < pbb[0] || ll.lat > pbb[1] || ll.lng < pbb[2] || ll.lng > pbb[3])) continue;
+      var inside = false;
+      for (var ri = 0; ri < pg._rings.length; ri++) {
+        if (pg._rings[ri].length >= 3 && pointInRing(ll.lat, ll.lng, pg._rings[ri])) inside = !inside;
+      }
+      if (inside) return pg;
+    }
+    return null;
+  };
+
   TotkCanvasMap.prototype._handleHover = function (pt, e) {
+    if (e) {
+      LastMouseClient.x = e.clientX || 0;
+      LastMouseClient.y = e.clientY || 0;
+    }
     var spt = this._screenToStaticPt(pt);
     for (var i = this._exploreLayers.length - 1; i >= 0; i--) {
       if (this._exploreLayers[i]._handleHover(spt, e)) return;
     }
+    for (var i2 = this._exploreLayers.length - 1; i2 >= 0; i2--) {
+      this._exploreLayers[i2]._hoveredMarker = null;
+    }
     for (var j = this._matLayers.length - 1; j >= 0; j--) {
       if (this._matLayers[j]._handleHover(spt, e)) return;
+    }
+    var hitVec = this._hitVector(pt, false);
+    if (hitVec) {
+      this._canvas.style.cursor = hasVecListener(hitVec, 'click') ? 'pointer' : '';
+      if (hitVec._tip) hitVec.openTooltip(e.clientX, e.clientY);
+      else if (TooltipOwner && TooltipOwner !== hitVec) hideTooltip();
+      var ll = this.containerPointToLatLng(pt);
+      hitVec.fire('mousemove', { originalEvent: e, containerPoint: pt, layerPoint: pt, latlng: ll });
+      return;
     }
     this._canvas.style.cursor = '';
     hideTooltip();
@@ -1367,12 +1547,22 @@
           var y = view.y + it.lat * view.scale;
           if (x < -pad || x > w + pad || y < -pad || y > h + pad) continue;
 
+          if (!it.isChest && root.TOTK_DUNGEON_LAYER && root.TOTK_DUNGEON_LAYER.shouldHideMarker && root.TOTK_DUNGEON_LAYER.shouldHideMarker(m)) continue;
+
+          var dgnF = (root.TOTK_DUNGEON_LAYER && root.TOTK_DUNGEON_LAYER.getMarkerRenderState)
+            ? root.TOTK_DUNGEON_LAYER.getMarkerRenderState(m, it.lng, it.lat)
+            : ((it.isChest && root.TOTK_DUNGEON_LAYER && root.TOTK_DUNGEON_LAYER.getChestRenderState)
+                ? root.TOTK_DUNGEON_LAYER.getChestRenderState(m) : null);
+          if (dgnF === 'hide') continue;
+          var dgnDim = (dgnF === 'dim');
+
           var isDone = typeof opt.isDone === 'function' ? opt.isDone(m) : !!m.done;
           var size = typeof opt.getMarkerSize === 'function' ? opt.getMarkerSize(m, zoom) : (opt.markerSize || 24);
           if (!size || size <= 0) size = 24;
+          if (dgnDim) size = Math.max(12, Math.round(size * 0.78));
 
           var img = it.iconUrl ? getCachedImage(it.iconUrl, onImg) : null;
-          var targetAlpha = isDone ? 0.45 : 1.0;
+          var targetAlpha = dgnDim ? (isDone ? 0.14 : 0.22) : (isDone ? 0.45 : 1.0);
           if (curAlpha !== targetAlpha) { ctx.globalAlpha = targetAlpha; curAlpha = targetAlpha; }
 
           if (img) {
@@ -1405,7 +1595,7 @@
           var dispCfg = (root.TOTK_ADV && root.TOTK_ADV.s && root.TOTK_ADV.s.display) || {};
           var minLabelZ = dispCfg.labelMinZoom != null ? dispCfg.labelMinZoom : (opt.labelMinZoom || 6);
           if (opt.showNames && zoom >= minLabelZ) {
-            labelList.push({ m: m, x: x, y: y, size: size, isDone: isDone });
+            labelList.push({ m: m, x: x, y: y, size: size, isDone: isDone, dim: dgnDim });
           }
         }
       }
@@ -1505,6 +1695,8 @@
           }
         }
         if (!chosen) continue;
+        ctx.save();
+        if (it.dim) ctx.globalAlpha = it.isDone ? 0.14 : 0.22;
         ctx.textAlign = chosen.align;
         ctx.font = font1;
         ctx.strokeText(line1, chosen.tx, chosen.ty);
@@ -1517,6 +1709,7 @@
           ctx.fillStyle = it.isDone === 'manual' ? 'rgba(140, 210, 245, 0.78)' : (it.isDone ? 'rgba(160, 195, 170, 0.75)' : 'rgba(215, 238, 222, 0.92)');
           ctx.fillText(line2, chosen.tx, ly2);
         }
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -1539,8 +1732,9 @@
   };
   TotkCanvasLayer.prototype._handleHover = function (pt, e) {
     var cands = this._pickCandidates(pt.x, pt.y);
-    if (!cands.length) return false;
+    if (!cands.length) { this._hoveredMarker = null; return false; }
     var m = cands[0].marker;
+    this._hoveredMarker = m;
     this._map._canvas.style.cursor = 'pointer';
     var lbl = typeof this.options.getLabel === 'function' ? this.options.getLabel(m) : (m.name || m.drop_zh || '');
     if (lbl) showTooltipText(lbl, e.clientX, e.clientY);

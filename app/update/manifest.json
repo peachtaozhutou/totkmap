@@ -1,12 +1,16 @@
 {
   "schema": 1,
-  "generated": "2026-12-30T11:46:50+0800",
+  "generated": "2026-12-31T16:17:39+0800",
   "filesUrl": "https://totk.yalin.site/update/files/",
   "nav": {
-    "version": "v4.1.6",
-    "build": "80a18e03",
+    "version": "v4.2.0",
+    "build": "1f960c1f",
     "notes": [
-      "支持自动识别整合包启动器的 --profile 存档路径"
+      "限制更新备份仅留最新 1 份，启动自动清理历史残留",
+      "限制存档写回备份仅留最近 3 份，避免占用磁盘空间",
+      "未开启定位时停止后台轮询存档，空闲状态写入降频",
+      "启动检查跳过全量扫描瓦片，更新页新增「校验完整性」按钮",
+      "汇总支持 Unbound 1.4.3、整合包路径自动识别与存档安全热写回"
     ],
     "files": [
       {
@@ -26,13 +30,13 @@
       },
       {
         "p": "totknavi-core.exe",
-        "h": "18754dd835f8a9a25f467275a7a6a3d090746545a25d8412fe41f2417e6b2e14",
-        "s": 8315904
+        "h": "7c20a841d990abd2b7249e29fd4dcb1f3d927d188634135fc413e0d51f15ace2",
+        "s": 8338432
       },
       {
         "p": "totknavi.exe",
-        "h": "ffd9f3b7126b21c08660a8e3b4f8756e78640debd8659542c8029ca91d18338e",
-        "s": 13057024
+        "h": "6788e7e987ab11e517598284d92eff50ff3236d51678d197e7ff5401862e5d2f",
+        "s": 13062144
       },
       {
         "p": "xnavi-mirror-v0.2.0.apk",
@@ -41,15 +45,15 @@
       }
     ],
     "count": 6,
-    "bytes": 21443552
+    "bytes": 21471200
   },
   "map": {
-    "version": "V3.2.1",
-    "build": "57ee761e",
+    "version": "V3.2.4",
+    "build": "745d72fa",
     "notes": [
-      "新增 53 处魔像与 2 处电池制造机存档进度同步",
-      "优化地图缓存机制，彻底清理冗余旧缓存文件",
-      "清理历史无效文件，提升整体稳定性"
+      "城堡与神殿标点接入分层展示，详情卡同步显示楼层",
+      "修复神殿 Boss、机关存档同步及多项地图交互问题",
+      "补齐英文模式与手机快捷搜索，优化按钮与弹窗遮挡"
     ],
     "files": [
       {
@@ -731,6 +735,141 @@
         "p": "assets/armor/Armor_230_Upper.png",
         "h": "400cd45490f829dbf29dd7a18bc51430d73ac22faee2ecc1df046bf09a590523",
         "s": 25234
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_1F.webp",
+        "h": "369c9847f9cbba0af1588f41330a4af9d8915d7d83534cb0645613a1dade5b5e",
+        "s": 22048
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_2F.webp",
+        "h": "e427805819f10f7c1f09ef2683230b0a6ac039a5e21c5627aefcd39f63eb96ea",
+        "s": 23310
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_3F.webp",
+        "h": "5dbbff06c74b40650e10da07e7a3016c87c635d00f1f7227570df1d2362f74a3",
+        "s": 26896
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_4F.webp",
+        "h": "1c460494b0b7ddb32abce14a21b732fdb5bf4d3bc520278408511d9f3170ad85",
+        "s": 35498
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_5F.webp",
+        "h": "b972d1dc4e9a0d468a2b38d052e9af7f55fcee085728a3c9f631f2b9d386e9b6",
+        "s": 19092
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_6F.webp",
+        "h": "6dec2c0013ae5669206fce07c3567e75905edacedc42a8d828fc0f72276097a0",
+        "s": 16138
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_7F.webp",
+        "h": "04096d92e7c4fe7944afe0efe3ddaaedbc5d4503687154f1a7788e97c51f7c69",
+        "s": 15162
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_B1F.webp",
+        "h": "efc8bb0274fe29d0bb3b1167f47d983db009721679d73ff96382c9d62648982d",
+        "s": 45530
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonElectric_Outline.webp",
+        "h": "a3f1bf1f70765bcee9efca63f68afa12c264673e7ed0b92ad47af6918bceadcf",
+        "s": 42008
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonFire_1F.webp",
+        "h": "46044d942d80402253733751b395a10261d4f79549e04714c4f7601d0de57a08",
+        "s": 158754
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonFire_2F.webp",
+        "h": "0f4ec22a47bfd960f8ba3960890b5d054577118a704e08098a2f057d6f25ba74",
+        "s": 110948
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonFire_3F.webp",
+        "h": "a986626b55d23a5613ffaa63232390197afb02cbe392a474f3c0e78bc6df9602",
+        "s": 86522
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonFire_4F.webp",
+        "h": "5c74b7b8786e88b3fd18f1001a2cc1fc8ca24c7b4bc332d7f0f7ef83cc37a848",
+        "s": 110320
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonFire_5F.webp",
+        "h": "ce55ffcb075dc7ded9f7e3f71d19410087daac1263c61d7b53f610291e069208",
+        "s": 85400
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonFire_Outline.webp",
+        "h": "7f5b2dca9276e1fd84c1e8fd0c40977d1c25ef601b866a9e39293c2274466717",
+        "s": 111926
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonHyruleCastle_1F.webp",
+        "h": "4897aa0ec25fd3211f97be9414d49ea8aacc7955729f44f50fca5f7dfd0285fc",
+        "s": 110792
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonHyruleCastle_B1F.webp",
+        "h": "bce20821e8a1d13d299f79068cc295e403b44106e3b0c1e1bfe08d2568be4f51",
+        "s": 39916
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonHyruleCastle_B2F.webp",
+        "h": "fa84f3b22da84d5aca8495e12fa8e6cf11b4558bc8414c818ef4476c91dc960d",
+        "s": 69012
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonHyruleCastle_B3F.webp",
+        "h": "ccab2529ac424be3fffd952122dedd4dfc4ebaf3708ce3ebfb37132c90cabb77",
+        "s": 47412
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonHyruleCastle_Outline.webp",
+        "h": "47e602d9b25561f2555c3a65e60acb863b7e26f621e0efb8d295d0670582a0d9",
+        "s": 42396
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonWater_1F.webp",
+        "h": "7a118ae5a83ad545cd2f3f83aa15529f36d5a7df8b89fb24722351e5d62e92a1",
+        "s": 135366
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonWater_B1F.webp",
+        "h": "a56eb15772094d734536fca91023505769c668c53545df6a0b483d750f556f95",
+        "s": 16128
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonWater_Outline.webp",
+        "h": "15ba62bbeea36620f1d212fff273313fc4e4e318aa91b793c7b3179f06d3cd66",
+        "s": 106446
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonWind_1F.webp",
+        "h": "fe3cd51131815eba5683e0902a17f4051d9addb0965471851d7f48bc9c53859f",
+        "s": 84938
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonWind_B1F.webp",
+        "h": "3e0f74fd82c45d54289921859bfbc5c088796d958be08d1fef7f81ac46d6d2ad",
+        "s": 103670
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonWind_B2F.webp",
+        "h": "ecce6b153afe911fb6a000f6799cbb88c3c221c8681b47a3de743e12344fe0bb",
+        "s": 11762
+      },
+      {
+        "p": "assets/dungeons/LargeDungeonWind_Outline.webp",
+        "h": "e2c582b05f2e7ef6397f3f932954b9f24f8147984f9fb1bd3b8ace4f9d03720b",
+        "s": 80700
       },
       {
         "p": "assets/icons/ancient_tablet.png",
@@ -1849,8 +1988,8 @@
       },
       {
         "p": "css/style.css",
-        "h": "d94c30f84e5bb424fe1b2bd745b5d196293b0047e486cc6c56097bbf6ec75be3",
-        "s": 91212
+        "h": "d8ce462c8ddab3e760d1412ccc8565e0afcd688fe9fd75583b45256baa911995",
+        "s": 100099
       },
       {
         "p": "data/area_cave.js",
@@ -1894,8 +2033,8 @@
       },
       {
         "p": "data/changelog.js",
-        "h": "c777e245f8490326cb2968bb8ced5041f72f820b5ea97b090d5563e787638438",
-        "s": 15880
+        "h": "8101ba776c298d7c2ca10a50b078b1850429665062406cea8b970fb9946f4f72",
+        "s": 17074
       },
       {
         "p": "data/chest_trigger.js",
@@ -1904,8 +2043,8 @@
       },
       {
         "p": "data/chests_official.js",
-        "h": "1e4e869774176b335bb3e1ddf7cea7a14b0be8d117f7e81a6e2f846cd6d0a02a",
-        "s": 416719
+        "h": "deb0a0f554009e9a24e39b3a68120a4b0851d46a160215109aa3e1fab40ba03e",
+        "s": 417443
       },
       {
         "p": "data/construct_save_map.js",
@@ -1921,6 +2060,11 @@
         "p": "data/dragon_paths_rom.js",
         "h": "0fb734aed8f9db1453899b615dd9544f6a677b2b3530d96fce92d5bc9d0715b6",
         "s": 59027
+      },
+      {
+        "p": "data/dungeons.js",
+        "h": "0e4007a6aded5083eb8519c5de8a63e1fedb168417dca42bc5cca508ac173f2e",
+        "s": 42531
       },
       {
         "p": "data/equip-durability.js",
@@ -1989,8 +2133,8 @@
       },
       {
         "p": "data/i18n/en.js",
-        "h": "efd9f87914fae056eb26c4ccd32b20dd98ca1b530c6a5589647f7c610901deba",
-        "s": 28013
+        "h": "d01c7d2e8c01373f7ff8c661b9c4c68116e703cefd371e158e356a5bf6ec7515",
+        "s": 31376
       },
       {
         "p": "data/i18n/markers_en.js",
@@ -1999,8 +2143,8 @@
       },
       {
         "p": "data/i18n/names_en.js",
-        "h": "2ad5fad7bbffa711873fddbc7712168e6ab118d7f3e9ffa1610ba14b09bf8d39",
-        "s": 138540
+        "h": "09917ce9dd02e6d9b5602db46759a147d12c743078ef0541b124b0f50ad9dbe5",
+        "s": 141288
       },
       {
         "p": "data/i18n/shrines_guide_en.js",
@@ -2009,8 +2153,8 @@
       },
       {
         "p": "data/i18n/zh.js",
-        "h": "98188f52ae303b43e1f2e028bfe766a4798f3cefab91ce00050764507f6289ac",
-        "s": 28716
+        "h": "5b5e72fe2f816c9f4f735cdbe90fbf3a788098310866a8c10db0a5e044ea4bdd",
+        "s": 32360
       },
       {
         "p": "data/korok_challenge_paths.js",
@@ -2114,18 +2258,18 @@
       },
       {
         "p": "index.html",
-        "h": "aa5df974d445a56b6e4112374760095c0789efff0987a1fa01b512d1d5c36fb1",
-        "s": 48603
+        "h": "a3a837d31c2bc311689befdd009d8f64b334caac747e8e99372f6389cd2d851b",
+        "s": 49441
       },
       {
         "p": "js/adv-settings.js",
-        "h": "34bc897b9af2658b736c222a8186dcc5e7f92e1116e8e2f51d42f545d2ae88a9",
-        "s": 47568
+        "h": "94b11f29bc7e0b876ba302e4ab80d2032a1829da464792ba431e0e44f5fa733f",
+        "s": 47570
       },
       {
         "p": "js/app.js",
-        "h": "758680317455cbf93547e6670b0c114401a0469c1acb2b2966fe2fc5748257d4",
-        "s": 279424
+        "h": "e754dabba03ba1b0ca23fa4ad0c9bcc0d49911d9f844c0c584adc92f1d23ab2d",
+        "s": 289289
       },
       {
         "p": "js/armor/armor-enhance.js",
@@ -2144,13 +2288,18 @@
       },
       {
         "p": "js/dragon-layer.js",
-        "h": "e7fd2f79d442389af44a5c95fd9176000ea64031adb55086cc6888a4f4253443",
-        "s": 34904
+        "h": "659cf832f8a3ac720e58b98a95becac0fed4fcfc722181b6f39799a813620312",
+        "s": 34761
+      },
+      {
+        "p": "js/dungeon-layer.js",
+        "h": "fd2a8c724758c1112d6f61c5bfd9edb1b8589e7587e1a3a4b7c28a2f0553fae9",
+        "s": 64675
       },
       {
         "p": "js/explore-auto.js",
-        "h": "0c437ad0b6a5427c3a763acd1cdf9e804f3e99500bbb3485412a6d8919a6cabb",
-        "s": 12899
+        "h": "925c6da84679f8ca1bb1e68bbb06deeb8b13dd956543747825bcd650cd781fed",
+        "s": 12993
       },
       {
         "p": "js/hud-sync.js",
@@ -2159,8 +2308,8 @@
       },
       {
         "p": "js/i18n.js",
-        "h": "93c64fa2df08a1675bb4fcf9d22f42f7803da8121d9aed392321dd105eeebfd5",
-        "s": 16097
+        "h": "c8d515121da93f26819f7799235af8fb6cab924664ad62597373887d83c00c9e",
+        "s": 16893
       },
       {
         "p": "js/korok-layer.js",
@@ -2174,8 +2323,8 @@
       },
       {
         "p": "js/live.js",
-        "h": "589e223c8f7502aacbc56e58bd04c7f3d7114e24569d77703655642fee0e255c",
-        "s": 64910
+        "h": "015a5ef9a113af7baef21ab8e44b55cba07d41526e7f57ba4e6934393383c809",
+        "s": 66898
       },
       {
         "p": "js/mat-auto.js",
@@ -2199,7 +2348,7 @@
       },
       {
         "p": "js/task/task-card.js",
-        "h": "da67a999e0232f874bc76736d16c96fdf0f53cb9b630775b1225f0141ce245c5",
+        "h": "3bbef11ea82ee173bbdf7c9f17b84947a3caec0443f48ae17d3134158542d119",
         "s": 99641
       },
       {
@@ -2224,8 +2373,8 @@
       },
       {
         "p": "js/totk-map-engine.js",
-        "h": "ee92baf516ad49917360e66ab15f718d32d02f79b2c293fa9da4a35ae39bbc3b",
-        "s": 71774
+        "h": "c2d202d2bd6cc89f9f7295d3a98ced7865a8e86c11736b5f5865dd11ababd0dd",
+        "s": 79811
       },
       {
         "p": "js/vendor/qrcode.min.js",
@@ -2239,8 +2388,8 @@
       },
       {
         "p": "save-edit/editor.html",
-        "h": "fd0ebe544b88032602c4b12b6c54c6bc5b943167cfac918d4081379fe730a4ba",
-        "s": 19458
+        "h": "114ec17a6935d78df2688228986683925a71071e954cc4392fda1c1a7dadc71e",
+        "s": 19494
       },
       {
         "p": "save-edit/save-edit.css",
@@ -2254,8 +2403,8 @@
       },
       {
         "p": "settings.html",
-        "h": "2423afa06b6ecd0a0a01b16892865f4609cd28d0cbfe82bea58953456b29419e",
-        "s": 25290
+        "h": "d1dd3cf8f8c63ebdc2957bcc65e8cb87e90394e1e339ae0f0c769d905a89928c",
+        "s": 25302
       },
       {
         "p": "sw.js",
@@ -5243,8 +5392,8 @@
         "s": 10368
       }
     ],
-    "count": 1038,
-    "bytes": 39715252,
+    "count": 1067,
+    "bytes": 41622633,
     "filesUrl": "https://totk.yalin.site/",
     "urlMode": "path"
   },

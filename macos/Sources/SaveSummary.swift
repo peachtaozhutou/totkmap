@@ -12,12 +12,17 @@ func summarize() throws {
         exit(3)
     }
     js.evaluateScript("var window = this; window.mapStorageKey = key => key;")
-    for file in [
+    var files = [
         "vendor/murmurhash3js.min.js", "data/totk_save_hashes.js", "data/locations_index.js",
         "data/world_xp_data.js", "data/explore_save_map.js", "data/construct_save_map.js",
         "data/chests_official.js", "data/markers.js", "data/armors.js", "data/armor-upgrade.js",
-        "data/task-save.js", "data/dungeons.js", "js/save-parser.js", "js/dungeon-layer.js"
-    ] {
+        "data/task-save.js", "data/dungeons.js"
+    ]
+    if CommandLine.arguments.contains("--quest") {
+        js.evaluateScript("window.mapScope = 'quest';")
+        files += ["data/catalogs.js", "quest-data.js", "quest-markers.js"]
+    }
+    for file in files + ["js/save-parser.js", "js/dungeon-layer.js"] {
         let url = map.appendingPathComponent(file)
         js.evaluateScript(try String(contentsOf: url, encoding: .utf8), withSourceURL: url)
     }

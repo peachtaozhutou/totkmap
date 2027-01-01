@@ -213,7 +213,7 @@ def latest():
 
 def parseSave(data):
     helper = root.parent.parent/'MacOS/SaveSummary'
-    result = subprocess.run([helper],input=data,stdout=subprocess.PIPE,timeout=12,check=True)
+    result = subprocess.run([helper] + (["--quest"] if edition == 3 else []),input=data,stdout=subprocess.PIPE,timeout=12,check=True)
     return json.loads(result.stdout)
 
 def readSummary(folder, item):
@@ -464,6 +464,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 with markLock:
                     if not self.auth(): return self.reply({},403)
                     data = data.replace(b'__MARK_SCOPE__', markScope().encode())
+                    if edition == 3:
+                        data = data.replace(b'<!--QUEST_POINTS-->', b'<script src="quest-data.js"></script><script src="quest-markers.js"></script>')
             return self.reply(data, mime=mime,cache=path.startswith(('/tiles_obj/','/assets/')))
         except (OSError, ValueError): return self.reply({},404)
 

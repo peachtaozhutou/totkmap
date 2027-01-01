@@ -70,6 +70,15 @@ def patch_map(file,old,new,count=1):
     text=path.read_text()
     if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
     path.write_text(text.replace(old,new))
+for script in ('quest-data.js', 'quest-markers.js'):
+    shutil.copyfile('Sources/'+script, res/'Map'/script)
+patch_map('index.html', '<script src="data/dragon_paths_rom.js',
+          '<!--QUEST_POINTS-->\n<script src="data/dragon_paths_rom.js')
+patch_map('js/app.js', 'var total = (saveObj && saveObj.total) || PROGRESS_TOTALS[k] || 0;',
+          '''var total = (saveObj && saveObj.total) || PROGRESS_TOTALS[k] || 0;
+    if (window.mapScope === 'quest' && k === '古栗欧克') total = 19;''')
+patch_map('js/app.js', 'chestPlace: chestPlace,',
+          "chestPlace: ch.questKind ? ch.questKind + ' · ' + chestPlace : chestPlace,")
 editor='save-edit/save-edit.js'
 patch_map(editor,"var NAVI = 'http://127.0.0.1:8766';","var NAVI = location.origin;")
 patch_map(editor,'function loadFromArrayBuffer(buf, source) {','function loadFromArrayBuffer(buf, source, ticket) {')

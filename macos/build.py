@@ -14,6 +14,8 @@ res=stage/'Contents/Resources'
 for d in (mac,res): d.mkdir(parents=True,exist_ok=True)
 run=subprocess.check_call
 run(['swiftc','-swift-version','5','-O','-module-cache-path','out/modules','Sources/main.swift','-o',mac/'KingdomMap'])
+run(['swiftc','-swift-version','5','-O','-module-cache-path','out/modules','Sources/SaveSummary.swift','-o',mac/'SaveSummary'])
+run(['codesign','--force','--sign','-',mac/'SaveSummary'])
 if not (res/'Map').exists():
     shutil.copytree('../app',res/'Map',ignore=shutil.ignore_patterns('.DS_Store','update','sw.js'))
 for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-layer.js']:
@@ -36,13 +38,13 @@ for rel in ['index.html','js/live.js','js/app.js','js/hud-sync.js','js/dragon-la
         assert s.count("'/pos?t=' + Date.now()")==3
         s=s.replace("'/pos?t=' + Date.now()", "'/pos?t=' + Date.now() + window.mapAudioQuery()")
         s=s.replace("pos.online = reachable;", "window.routeMapAudio(p); pos.online = reachable;")
-        # Plug into the existing position poll and save decoder, without a second timer.
+        # The service publishes a completed generation even when all Mac web views sleep.
+        start=s.index('    /* 进度代次变化')
+        end=s.index('    if (!paused && window.EXPLORE_AUTO',start)
+        assert s[start:end].count("'/save?t='")==1
+        s=s[:start]+'    window.syncCompletion?.(p);\n'+s[end:]
+        s=re.sub(r'^  var lastProgGen = null, .*\n','',s,flags=re.M)
         for old,new in [
-            ("if (p && typeof p.progressGen", "window.syncCompletion?.(p);\n    if (p && typeof p.progressGen"),
-            ("_app.applyAutoSave(parsed, window.TOTKSaveParser.collect(parsed), o.slot);",
-             "const counts = window.TOTKSaveParser.collect(parsed);\n"
-             "              _app.applyAutoSave(parsed, counts, o.slot);\n"
-             "              window.cacheCompletion?.(p.progressGen, parsed, counts);"),
             ("var target = null;", "var target = null, remoteRev = -1;"),
             ("if (!target || Math.abs(target.x", "if (remoteRev !== p.targetRev || !target || Math.abs(target.x"),
             ("target = p.target;", "target = p.target; remoteRev = p.targetRev;"),
@@ -94,6 +96,42 @@ patch_map('save-edit/editor.html','通过本机 totknavi 安全写回游戏存�
 patch_map('index.html','<head>',"""<head>
 <script>window.mapScope="__MARK_SCOPE__";window.mapConstructIDs="""+json.dumps(constructs)+""";</script>
 <script src="shared-marks.js"></script>""")
+# Separate the upstream dungeon calculation from its rendering and storage side effects.
+dungeon='js/dungeon-layer.js'
+patch_map(dungeon,'  function syncFromSave(parsed) {','  function completionFromSave(parsed) {')
+patch_map(dungeon,'    saveTermDone = next;',"""    return next;
+  }
+  function syncFromSave(parsed) {
+    applyCompletion(completionFromSave(parsed));
+  }
+  function applyCompletion(next) {
+    if (!next) return;
+    saveTermDone = next;""")
+patch_map(dungeon,'    syncFromSave: syncFromSave,',"""    syncFromSave: syncFromSave,
+    completionFromSave: completionFromSave,
+    applyCompletion: applyCompletion,""")
+patch_map(dungeon,"  if (document.readyState === 'loading')", """  if (typeof document === 'undefined') return;
+  if (document.readyState === 'loading')""")
+# Reuse the automatic import's UI refresh. Manual imports still parse the selected file locally.
+appjs=res/'Map/js/app.js'
+source=appjs.read_text()
+start=source.index('  /* 自动同步（2026-10-28')
+end=source.index('    renderProgress();',start)
+assert 'function applyAutoSave(parsed, progress, slot)' in source[start:end]
+appjs.write_text(source[:start]+r"""  function applySaveSummary(data) {
+    state.save = data.counts;
+    state.saveVersion = data.version + ' · 服务端自动同步';
+    state.worldXP = data.worldXP;
+    state.visitedLocations = data.visitedLocations;
+    var m = String(data.save || '').match(/slot_(\d+)/);
+    serverSaveSlot = m ? m[1] : '';
+    saveJson(LS_SAVE, {version: data.version, progress: state.save,
+                       worldXP: state.worldXP, visitedLocations: state.visitedLocations});
+    applyProgressDone(data.doneIds);
+    window.TaskDone?.applySave(data.questDone);
+    window.TOTK_DUNGEON_LAYER?.applyCompletion(data.dungeonDone);
+""" + source[end:])
+patch_map('js/app.js','    applyAutoSave: applyAutoSave,','    applySaveSummary: applySaveSummary,')
 patch_map('js/dungeon-layer.js','    onPlayerPos: onPlayerPos,',
           '    getPlayerBand: function () { return lastAutoBand; },\n    onPlayerPos: onPlayerPos,')
 positionCall='window.TOTK_DUNGEON_LAYER.onPlayerPos(pos.gx, -pos.gy, pos.gz + 105, renderLayer());'
@@ -108,7 +146,8 @@ patch_map('js/live.js','window.routeMapAudio(p);','window.sharedMarks?.poll(p); 
 patch_map('js/live.js','  function init() {','  var pushUiPrefs;\n  function init() {')
 patch_map('js/live.js','    function pushUiPrefs(prefs) {','    pushUiPrefs = function(prefs) {')
 vm='voice-memories/vm-player.js'
-for file,key in [(vm,'totkmap.vm.done.v1')]+[('js/app.js',k) for k in ('totkmap_save_v1','totkmap_done_v1','totkmap_save_done_v1','totkmap_manual_profiles_v1')]:
+for file,key in [(vm,'totkmap.vm.done.v1'),('js/dungeon-layer.js','totkmap_dgn_terms_save_v1'),
+                 ('js/dungeon-layer.js','totkmap_dgn_terms_manual_v1')]+[('js/app.js',k) for k in ('totkmap_save_v1','totkmap_done_v1','totkmap_save_done_v1','totkmap_manual_profiles_v1')]:
     patch_map(file,"= '"+key+"';","= window.mapStorageKey('"+key+"');")
 patch_map(vm,'    saveJson(LS_DONE, doneMap);\n    syncUI();','    saveJson(LS_DONE, doneMap);\n    window.sharedMarks?.memory(id, flag);\n    syncUI();')
 patch_map(vm,'      saveJson(LS_DONE, doneMap);','      saveJson(LS_DONE, doneMap);\n      window.sharedMarks?.reset();',2)

@@ -1,15 +1,16 @@
 """Test real completion sync and simulated navigation with isolated WebKit clients."""
-import secrets, subprocess, sys, time, tempfile
+import os, secrets, subprocess, sys, time, tempfile
 from pathlib import Path
 sys.path.insert(0, 'Sources')
 import service as s
 
-s.root = Path('../王国地图.app/Contents/Resources/Map').resolve()
+s.root = (Path(os.environ.get('MAP_TEST_APP','../王国地图.app'))/'Contents/Resources/Map').resolve()
 tmp = tempfile.TemporaryDirectory()
 s.support = Path(tmp.name)
 s.edition = int(sys.argv[1]) if len(sys.argv)>1 else 2
 s.saveRoot = s.profiles / {1:'TOTK',2:'TOTK2',3:'TOTK2/SecondQuest'}[s.edition] / 'profile/save'
-s.sync = True
+s.setSync(True)
+s.startSaveWorker()
 assert s.latest(), 'Requires a local MNG save'
 s.localServer = s.host('127.0.0.1', 0)
 s.sharing = secrets.token_hex(16)
@@ -79,4 +80,4 @@ assert len(others)==17
 assert set(phone.report['others'])==set(others).intersection(s.progress[1]['doneIds'])
 print('Other construct sync',s.edition,len(phone.report['others']))
 assert all(client.returncode == 0 for client in clients)
-print('PASS', {k:len(v) for k,v in s.progress[1].items()})
+print('PASS', {k:len(v) for k,v in s.progress[1].items() if v is not None})

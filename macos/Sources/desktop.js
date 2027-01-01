@@ -43,11 +43,6 @@
   };
   window.addEventListener('error', e=>{ if(e.message) send({error:e.message+" "+e.lineno}) });
   document.addEventListener("DOMContentLoaded",()=>{
-    const app=window.TOTK_APP;
-    if (app?.applyAutoSave) {
-      const apply=app.applyAutoSave;
-      app.applyAutoSave=function(a,b,c){ const result=apply.call(this,a,b,c);if(a?.ok && b) window.macSlot=c;return result; };
-    }
     tick(); setInterval(tick,600);
   });
   document.addEventListener('gesturestart',event=>event.preventDefault());
@@ -60,41 +55,24 @@
   });
 })();
 
-// Keep the binary save on loopback. Only send completion data to paired browsers.
+// All clients consume the same service-owned snapshot. A sleeping window never gates publication.
 (() => {
-  let cached, applied, busy = false, retryAt = 0;
-  const hud = new URLSearchParams(location.search).has("hud");
-  window.cacheCompletion = (gen, parsed, counts) => {
-    if (hud) return;
-    cached = {
-      gen, counts,
-      visitedLocations: TOTK.state.visitedLocations || [],
-      doneIds: Object.keys(TOTK.state.saveDone || {}),
-      questDone: TOTKSaveParser.questDone(parsed, window.TOTK_TASK_SAVE) || {}
-    };
-  };
+  let wanted, applied, busy = false, retryAt = 0;
   window.syncCompletion = async p => {
-    if (!p || hud || busy || Date.now() < retryAt) return;
-    const publish = p.publishProgress && cached && p.progressGen === cached.gen &&
-                    p.sharedGen !== cached.gen;
-    if (!publish && (p.progressGen || !p.sharedGen || applied === p.sharedGen)) return;
+    if (!p) return;
+    wanted = p.sharedGen;
+    if (!wanted || wanted === applied || busy || Date.now() < retryAt || !window.TOTK_APP) return;
     busy = true;
     try {
-      const r = await fetch('/completion', publish ? {
-        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(cached)
-      } : {cache:'no-store'});
+      const r = await fetch('/completion', {cache:'no-store'});
       if (!r.ok) throw Error('completion unavailable');
-      if (!publish) {
-        const data = await r.json();
-        if (data.gen !== p.sharedGen) return;
-        TOTK_APP.applyProgressDone(data.doneIds);
-        window.TaskDone?.applySave(data.questDone);
-        TOTK_APP.applyCounts(data);
-        applied = data.gen;
-        window.macSlot = 'mobile';
-        TOTK_APP.toast?.('已同步 Mac 存档进度');
-      }
-    } catch (e) { retryAt = Date.now() + 2000; }
+      const data = await r.json();
+      if (data.gen !== wanted) return;
+      TOTK_APP.applySaveSummary(data);
+      window.macSlot = data.save || 'mobile';
+      applied = data.gen;
+      if (!data.save) TOTK_APP.toast?.('已同步 Mac 存档进度');
+    } catch (e) { retryAt = Date.now() + 500; }
     finally { busy = false; }
   };
 })();

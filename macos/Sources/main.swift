@@ -18,7 +18,20 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
     let status=NSTextField(labelWithString:"正在载入离线地图…")
     let server=Process(), input=Pipe(), output=Pipe()
     var main:WKWebView!, mini:WKWebView?
-    var link="", line=Data(), quitting=false
+    var line=Data(), quitting=false
+    var link="" { didSet { updateSyncActivity() } }
+    private var syncActivity: NSObjectProtocol?
+    private func updateSyncActivity() {
+        let needed = !link.isEmpty && sync && !quitting
+        if needed && syncActivity == nil {
+            syncActivity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep,
+                reason: "同步当前游戏的存档进度到已配对的手机")
+        } else if !needed, let token = syncActivity {
+            ProcessInfo.processInfo.endActivity(token)
+            syncActivity = nil
+        }
+    }
     var launchButton:NSButton!
     var syncButton:NSButton!, shareButton:NSButton!
     var hotkeys=[EventHotKeyRef]()
@@ -140,6 +153,7 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
             DispatchQueue.main.async {self?.receive(data)}
         }
         server.terminationHandler={_ in DispatchQueue.main.async {
+            self.link=""
             if !self.quitting {self.message("地图服务已退出","请确认端口 18766 未被占用，再重新打开应用。")}
         }}
         do {try server.run()} catch {message("无法运行本机服务",error.localizedDescription)}
@@ -178,7 +192,7 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
         }
     }
     func applicationShouldHandleReopen(_ app:NSApplication,hasVisibleWindows:Bool)->Bool {showMain();return true}
-    func applicationWillTerminate(_ n:Notification){quitting=true;send("stop");try? input.fileHandleForWriting.close(); for h in hotkeys {UnregisterEventHotKey(h)}}
+    func applicationWillTerminate(_ n:Notification){quitting=true;updateSyncActivity();send("stop");try? input.fileHandleForWriting.close(); for h in hotkeys {UnregisterEventHotKey(h)}}
     @objc func quit(){NSApp.terminate(nil)}
     @objc func showMain(){window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
@@ -194,12 +208,13 @@ final class Controller: NSObject, NSWindowDelegate, NSApplicationDelegate, WKNav
     @objc func reload(){ main.load(URLRequest(url:URL(string:origin+"/")!)) }
     @objc func follow(){main.evaluateJavaScript("window.LIVENAV?.toggleFollow()")}
     @objc func help(){
-        message("王国地图  ·  使用说明","地图可离线浏览。左上角切换 Switch 1 / Switch 2 / 第二探索。第二探索使用独立存档和地图标记。也可按 ⌘O 选择本地游戏 App。点击「联动启动」时自动检查并适配 MNG 构建。已匹配可直接启动，待适配会在本机编译，不兼容需更换游戏版本。进入可操作场景后点击「跟随」。选择地图标记即可设置导航目标。\n\n「存档同步」只读取最新 progress.sav，会刷新本机地图进度。可随时关闭。退出游戏后，在「地图」菜单打开「存档修改器…」，核对版本和槽位后可备份并写回。\n\n⌥⌘M 显示或隐藏小地图，⌥⌘L 切换鼠标穿透。拖动标题栏调整位置，拖动边缘缩放，菜单可调透明度。\n\n「手机镜像」仅在可信局域网使用，关闭共享或退出应用后失效。⌘Q 退出。\n\n地图及数据来自 yalincc/totkmap，本地适配版。")
+        message("王国地图  ·  使用说明","地图可离线浏览。左上角切换 Switch 1 / Switch 2 / 第二探索。第二探索使用独立存档和地图标记。也可按 ⌘O 选择本地游戏 App。点击「联动启动」时自动检查并适配 MNG 构建。已匹配可直接启动，待适配会在本机编译，不兼容需更换游戏版本。进入可操作场景后点击「跟随」。选择地图标记即可设置导航目标。\n\n「存档同步」在后台读取最新 progress.sav，游戏全屏或地图最小化时也会更新手机进度。可随时关闭。退出游戏后，在「地图」菜单打开「存档修改器…」，核对版本和槽位后可备份并写回。\n\n⌥⌘M 显示或隐藏小地图，⌥⌘L 切换鼠标穿透。拖动标题栏调整位置，拖动边缘缩放，菜单可调透明度。\n\n「手机镜像」仅在可信局域网使用，关闭共享或退出应用后失效。⌘Q 退出。\n\n地图及数据来自 yalincc/totkmap，本地适配版。")
     }
     func syncUI(){
         syncButton.title=sync ? "同步中" : "存档同步"
         menuItems["同步最新存档"]?.state=sync ? .on : .off
         send(sync ? "sync" : "nosync")
+        updateSyncActivity()
     }
     @objc func toggleSync(){
         if !sync {

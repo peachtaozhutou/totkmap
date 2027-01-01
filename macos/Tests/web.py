@@ -1,10 +1,11 @@
-import sys,subprocess as sp,time
+import os,sys,subprocess as sp,time
 from pathlib import Path
 sys.path.insert(0,'Sources')
 import service as s
-s.root=Path('../王国地图.app/Contents/Resources/Map').resolve()
+s.root=(Path(os.environ.get('MAP_TEST_APP','../王国地图.app'))/'Contents/Resources/Map').resolve()
 s.localServer=s.host('127.0.0.1',0)
-s.sync=True
+s.setSync(True)
+s.startSaveWorker()
 class HUD(s.Handler):
     def reply(self,body,code=200,mime="application/json",headers=None,cache=False):
         if code==302:headers["Location"]="/?hud=1&follow=1"

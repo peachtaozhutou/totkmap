@@ -1,6 +1,7 @@
 """Local map, private game telemetry and explicitly paired mobile companions."""
-import http.server, ipaddress, json, math, mimetypes, os, secrets, socket, sys, threading, time
+import http.server, ipaddress, json, math, mimetypes, os, secrets, socket, subprocess, sys, threading, time
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlsplit, unquote, parse_qs
 
 root = Path(__file__).resolve().parent / "Map"
@@ -65,7 +66,7 @@ def receive(sock):
             continue
 
 # Only the Mac editor can obtain a ticket. The ordinary /save endpoint remains read-only.
-editLock = threading.Lock()
+editLock = threading.RLock()
 editTicket = None
 pendingWrite = None
 
@@ -168,16 +169,96 @@ def answerWrite(command):
             pendingWrite[1].set()
 
 
-def latest():
-    if not sync: return None
+# A single worker owns automatic parsing, independent of WKWebView visibility.
+# editLock guards the active profile/epoch and publication, never the helper process.
+syncEpoch = 0
+saveChanged = threading.Event()
+
+def setSync(enabled):
+    global sync, syncEpoch, progress
+    with editLock:
+        if sync != enabled:
+            syncEpoch += 1
+            progress = None
+            sync = enabled
+    saveChanged.set()
+
+class SaveFile(NamedTuple):
+    stamp: int
+    path: Path
+    size: int
+    inode: int
+    changed: int
+
+def newest(folder):
+    # Select first, then wait for the newest slot to settle. Never fall back to
+    # an older slot just because the latest autosave is still being written.
     files = []
-    for path in saveRoot.glob('*/slot_*/progress.sav'):
+    for path in folder.resolve().glob('*/slot_*/progress.sav'):
         try:
+            if path.resolve() != path or not path.is_file():
+                continue
             st = path.stat()
-            if 0 < st.st_size < 16*1024**2 and path.resolve().is_relative_to(saveRoot.resolve()) and time.time()-st.st_mtime > 1:
-                files.append((st.st_mtime_ns, path))
-        except OSError: pass
+            files.append(SaveFile(st.st_mtime_ns, path, st.st_size, st.st_ino, st.st_ctime_ns))
+        except OSError:
+            continue
     return max(files, default=None)
+
+def stable(item):
+    return item is not None and 0 < item.size < 16*1024**2 and time.time_ns()-item.stamp >= 10**9
+
+def latest():
+    item = newest(saveRoot) if sync else None
+    return (item.stamp, item.path) if stable(item) else None
+
+def parseSave(data):
+    helper = root.parent.parent/'MacOS/SaveSummary'
+    result = subprocess.run([helper],input=data,stdout=subprocess.PIPE,timeout=12,check=True)
+    return json.loads(result.stdout)
+
+def readSummary(folder, item):
+    with item.path.open('rb') as f:
+        data = f.read(item.size+1)
+    if len(data) == item.size and newest(folder) == item:
+        return parseSave(data)
+
+def watchSaves():
+    global progress
+    published = failed = None
+    retry = 0
+    while True:
+        saveChanged.clear()
+        with editLock:
+            active, epoch, folder = sync, syncEpoch, saveRoot
+        if not active:
+            saveChanged.wait()
+            continue
+        key = (epoch, None)
+        try:
+            item = newest(folder)
+            key = (epoch, item)
+            if item is None and published is not None:
+                with editLock:
+                    if syncEpoch == epoch:
+                        progress = published = None
+            if (stable(item) and item.size >= 1048576 and key != published and
+                    (key != failed or time.monotonic() >= retry)):
+                summary = readSummary(folder,item)
+                if summary is not None:
+                    # Never publish an obsolete slot or a result from a previous profile.
+                    with editLock:
+                        if sync and syncEpoch == epoch and saveRoot == folder and newest(folder) == item:
+                            progress = (secrets.token_hex(12), summary, item.path.parent.name)
+                            published, failed = key, None
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            if failed != key:
+                print('后台存档同步失败，将重试',error,file=sys.stderr)
+            failed, retry = key, time.monotonic()+5
+        saveChanged.wait(.4)
+
+def startSaveWorker():
+    threading.Thread(target=watchSaves,name='save-sync',daemon=True).start()
+
 
 # A false entry is an explicit undo. Never revive it from an old browser snapshot.
 markLock = threading.Lock()
@@ -230,14 +311,10 @@ def snapshot(local):
         status['uiPrefsGen'] = displayPrefs.get(scope, {}).get('updatedAt', 0)
         status['marksRev'] = markStores.get(scope, {}).get('rev', 0)
     shared = progress
-    if sync and shared and sharing:
+    if sync and shared and (local or sharing):
         status['sharedGen'] = shared[0]
-    if local and sharing and sync:
-        status['publishProgress'] = True
     if local:
         status['phoneAudio'] = bool(sharing and time.monotonic() < phoneAudioUntil)
-        f = latest()
-        if f: status['progressGen'] = str(f[0])
     return status
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -267,7 +344,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return False
         return ('mapkey='+token) in self.headers.get('Cookie','').split('; ')
     def do_POST(self):
-        global goal, targetRev, progress
+        global goal, targetRev
         path = urlsplit(self.path).path
         try:
             size = int(self.headers.get('Content-Length', '0'))
@@ -285,8 +362,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except OSError:
                 return self.reply(dict(error='读取、备份或写入失败，请检查磁盘空间和权限。'),500)
             return self.reply(result)
-        if (not self.auth() or path not in ('/target', '/completion', '/shared-marks', '/ui-prefs')
-                or (path == '/completion' and not self.local)
+        if (not self.auth() or path not in ('/target', '/shared-marks', '/ui-prefs')
                 or not 0 < size <= (8192 if path == '/target' else 32768 if path == '/shared-marks' else 2**21)):
             self.close_connection = True
             return self.reply({}, 403)
@@ -314,18 +390,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     except OSError:
                         return self.reply({},503)
                 return self.reply(result)
-            if path == '/completion':
-                f = latest()
-                if not sharing or not f or str(f[0]) != d.get('gen'):
-                    return self.reply({}, 409)
-                if not (isinstance(d['doneIds'], list) and isinstance(d['counts'], dict)
-                        and isinstance(d['questDone'], dict)): raise ValueError()
-                locations = d.get('visitedLocations', [])
-                if not isinstance(locations,list) or not all(isinstance(h,str) for h in locations):
-                    raise ValueError()
-                progress = (d['gen'], dict(counts=d['counts'], doneIds=d['doneIds'],
-                                           questDone=d['questDone'], visitedLocations=locations))
-                return self.reply({'ok':True})
             value = None
             if d.get('clear') is not True:
                 for k in ('x','y','z'):
@@ -352,10 +416,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(b'',302,headers={'Location':'/' if self.local else '/?follow=1',
                 'Set-Cookie':'mapkey='+token+'; HttpOnly; SameSite=Lax; Path=/'})
         if not valid: return self.reply({},403)
-        if path=='/completion' and not self.local:
-            shared = progress
-            if not sync or not shared: return self.reply({},404)
-            return self.reply(dict(shared[1],gen=shared[0]))
+        if path=='/completion':
+            with editLock:
+                if not self.auth(): return self.reply({},403)
+                shared = progress if sync else None
+            if not shared: return self.reply({},404)
+            result = dict(shared[1],gen=shared[0])
+            if self.local: result['save'] = shared[2]
+            return self.reply(result)
         if path=='/dragons': return self.reply(dragons())
         if path=='/pos':
             global phoneAudioUntil
@@ -410,9 +478,8 @@ def host(address, port):
     return server
 def notify(**args): print(json.dumps(args),flush=True)
 def closeLAN():
-    global lan,sharing,progress,phoneAudioUntil
+    global lan,sharing,phoneAudioUntil
     phoneAudioUntil=0.0
-    progress=None
     sharing=None
     if lan: lan.shutdown();lan.server_close();lan=None
 
@@ -424,6 +491,7 @@ if __name__=='__main__':
     endpoint.unlink(missing_ok=True)
     sock.bind(str(endpoint))
     threading.Thread(target=receive,args=(sock,),daemon=True).start()
+    startSaveWorker()
     notify(url='http://127.0.0.1:18766/pair/'+secret)
     try:
         for line in sys.stdin:
@@ -439,20 +507,20 @@ if __name__=='__main__':
                         goal=None
                         targetRev+=1
                 with editLock, markLock:
-                    sync=False
+                    setSync(False)
                     editTicket=None
                     edition = int(cmd[-1])
                     saveRoot = profiles / {1:'TOTK',2:'TOTK2',3:'TOTK2/SecondQuest'}[edition] / 'profile/save'
-                last = dragon_sample = progress = None
+                last = dragon_sample = None
                 notify(selected=str(edition),pair='http://127.0.0.1:18766/pair/'+secret)
             if cmd=='sync':
-                sync=True
-                f=latest()
-                notify(slot=f[1].parent.name if f else '')
+                setSync(True)
+                f=newest(saveRoot)
+                notify(slot=f.path.parent.name if f else '')
             if cmd=='nosync':
                 with editLock:
-                    sync=False
-                    progress=editTicket=None
+                    setSync(False)
+                    editTicket=None
             if cmd=='unshare':closeLAN()
             if cmd.startswith('share '):
                 closeLAN()

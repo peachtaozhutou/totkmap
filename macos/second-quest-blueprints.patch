@@ -1,0 +1,76 @@
+diff --git a/tests/test_totk_blueprint_live.py b/tests/test_totk_blueprint_live.py
+index 908051bf..29d86160 100644
+--- a/tests/test_totk_blueprint_live.py
++++ b/tests/test_totk_blueprint_live.py
+@@ -6,4 +6,5 @@ import base64
+ import hashlib
+ import json
++import plistlib
+ from pathlib import Path
+ import sys
+@@ -111,4 +112,26 @@ class SameAsTheSave(Base):
+
+ class LivePlanJob(SavesTab):
++    def test_quest_launchers_use_separate_history_and_library(self):
++        data = self.home / 'Library/Application Support/MacNativeGames/TOTK2'
++        self.slot('slot_00', {0: 1})
++        _, slot = T.newest_slot(self.profile)
++        (data / 'SecondQuest').mkdir(parents=True)
++        self.profile.rename(data / 'SecondQuest/profile')
++        state = self.tmp / 'state.json'
++        state.write_text(json.dumps(state_of(slot)))
++        cai = str(self.cai())
++        for bundle in ('org.macnativegames.totk2.secondquest', 'local.zhuzaiou.kingdommap.game.secondquest'):
++            (self.app / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': bundle}))
++            view = self.call('blueprints', state_file=str(state))['result']
++            self.assertEqual(view['folder'], str(data / 'SecondQuest/blueprints'))
++            self.assertEqual(view['slot'], 'slot_00')
++            self.assertIn('live', view)
++            plan = self.call('blueprint_live_plan', file=cai, state_file=str(state))
++            self.assertTrue(plan['ok'], plan)
++        (self.app / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'org.macnativegames.totk2'}))
++        view = self.call('blueprints')['result']
++        self.assertEqual(view['folder'], str(data / 'blueprints'))
++        self.assertIsNone(view['slot'])
++
+     def test_the_job_answers_while_the_game_runs(self):
+         self.slot('slot_00', {0: 1, 4: 0})
+diff --git a/tools/builder_jobs/tabs.py b/tools/builder_jobs/tabs.py
+index 34d4c914..6727a348 100644
+--- a/tools/builder_jobs/tabs.py
++++ b/tools/builder_jobs/tabs.py
+@@ -38,5 +38,5 @@ class TabError(Exception):
+
+
+-def context(app, home=None):
++def context(app, home=None, *, blueprints=False):
+     """The Context of an app of a game the tabs serve (tools.builder.games PAGE_GAMES: Tears of the Kingdom, Breath of the
+     Wild, Ocarina of Time)."""
+@@ -48,4 +48,9 @@ def context(app, home=None):
+     except Exception:   # unreadable or not a property list (plistlib raises expat's errors too)
+         raise TabError(t(f'{app} is not an app', f'{app} 不是一个 App')) from None
++    # Both launchers use tk2's blueprint format, but have a separate profile and library.
++    quest = blueprints and bundle in ('org.macnativegames.totk2.secondquest',
++                                     'local.zhuzaiou.kingdommap.game.secondquest')
++    if quest:
++        bundle = 'org.macnativegames.totk2'
+     spec = next((s for s in PAGE_GAMES.values() if bundle == s.bundle_id), None)
+     if spec is None:
+@@ -53,5 +58,8 @@ def context(app, home=None):
+                          '这几页目前只支持王国之泪、旷野之息和时之笛'))
+     support = home / 'Library/Application Support/MacNativeGames'
+-    return Context(spec, app, home, repo.REPO, support / spec.data_folder, support / 'Builder')
++    data = support / spec.data_folder
++    if quest:
++        data = data / 'SecondQuest'
++    return Context(spec, app, home, repo.REPO, data, support / 'Builder')
+
+
+@@ -86,5 +94,6 @@ def call(tab, action, app, args=None, home=None):
+     from tools.builder.games import PAGES
+     try:
+-        ctx = context(app, home)
++        blueprint_job = tab == 'saves' and action in ('blueprints', 'blueprint_live_plan', 'blueprint_export')
++        ctx = context(app, home, blueprints=True) if blueprint_job else context(app, home)
+         if tab not in PAGES[ctx.spec.id]:
+             raise TabError(t(f'{ctx.spec.display_name} has no {tab} page yet', f'{ctx.spec.display_name} 还没有这一页（{tab}）'))

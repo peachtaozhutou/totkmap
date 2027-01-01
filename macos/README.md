@@ -38,6 +38,26 @@ Switch 1 和 Switch 2 原版共用进度，第二探索独立保存。两套记�
 
 手机镜像页面在前台时，导航和「声之记忆」自动播报交给手机，Mac 小地图保持静音。关闭手机页面、切到后台或断线约 3 秒后，Mac 主地图恢复自动播报。停止共享会立即取消手机接管。
 
+### 第二探索蓝图
+
+联动入口会继承第二探索 App 的 `MNGBuildPython` 和 `MNGSourceRepo`，路径改变后再次联动会刷新入口。第二探索的蓝图和存档位于 `TOTK2/SecondQuest/blueprints` 和 `TOTK2/SecondQuest/profile`，原版仍使用 `TOTK2/blueprints` 和 `TOTK2/profile`。这些目录均在 `~/Library/Application Support/MacNativeGames/` 下。
+
+若 MNG 尚未识别第二探索的应用标识，独立版和联动版还需要 [MNG 蓝图工具补丁](second-quest-blueprints.patch)。地图构建不会自动改写外部 MNG 源码。此补丁针对 MNG 70aa537d 和基于它的第二探索构建 6675c8ba，包含建造历史读取、游戏内导入方案和目录隔离测试。
+
+退出游戏后，在地图仓库根目录运行以下命令，将第一行改为自己的第二探索 App 路径。已经应用补丁的环境无需重复操作。若检查失败，请核对源码版本，勿强制覆盖。
+
+```bash
+app="/path/to/王国之泪_第二探索.app"
+repo=$(plutil -extract MNGSourceRepo raw "$app/Contents/Info.plist")
+py=$(plutil -extract MNGBuildPython raw "$app/Contents/Info.plist")
+patch="$PWD/macos/second-quest-blueprints.patch"
+git -C "$repo" apply --check "$patch" &&
+  git -C "$repo" apply "$patch" &&
+  (cd "$repo" && "$py" -B -m unittest tests.test_totk_blueprint tests.test_totk_blueprint_live)
+```
+
+测试通过后重新启动游戏。若更换了 MNG 源码目录，请确认新目录也已支持第二探索。
+
 ## 构建后测试
 
 在 macos 目录执行，下面的测试不需要真实游戏或存档。

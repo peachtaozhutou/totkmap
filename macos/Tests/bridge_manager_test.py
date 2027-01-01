@@ -51,6 +51,16 @@ class Compatibility(unittest.TestCase):
                     self.assertEqual((app/'Contents/Resources/Game.icns').read_bytes(),data)
                     self.assertEqual(m.prepare(self.game,n,False,io.StringIO()),'匹配成功')
 
+                if n==3:
+                    for suffix in ('old','new'):
+                        tools=dict(MNGBuildPython='/python/'+suffix,MNGSourceRepo='/src/'+suffix)
+                        (self.game/'Contents/Info.plist').write_bytes(plistlib.dumps(
+                            dict(info,**tools,MNGWorkFolder='/private/work')))
+                        m.prepare(self.game,n,False,io.StringIO())
+                        self.assertEqual(m.blueprint_tools(m.metadata(app),n),tools)
+                        self.assertNotIn('MNGWorkFolder',m.metadata(app))
+                        self.assertEqual(m.prepare(self.game,n,False,io.StringIO()),'匹配成功')
+
     def test_blocked(self):
         for n in (1,2):
             self.write(n,'1.5.0')

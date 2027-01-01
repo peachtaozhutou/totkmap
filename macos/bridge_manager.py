@@ -137,6 +137,10 @@ def game_icon(game,info):
     require(icon.is_file() and icon.resolve().parent==resources.resolve(),'找不到游戏图标。')
     return icon
 
+def blueprint_tools(info,n):
+    # Only the two paths required by settings_blueprints.h, not Launcher update metadata.
+    return {key:info[key] for key in ('MNGBuildPython','MNGSourceRepo') if n==3 and info.get(key)}
+
 def prepare(game,n,force,log):
     info=inspect(game,n)
     _,exe,_,name,identifier=EDITION[n]
@@ -147,7 +151,9 @@ def prepare(game,n,force,log):
             verify(installed,game,info,n,log)
             icon=game_icon(game,info)
             current=installed/'Contents/Resources/Game.icns'
-            if (metadata(installed).get('CFBundleIconFile')=='Game' and current.is_file()
+            installed_info=metadata(installed)
+            if (blueprint_tools(installed_info,n)==blueprint_tools(info,n)
+                    and installed_info.get('CFBundleIconFile')=='Game' and current.is_file()
                     and current.read_bytes()==icon.read_bytes()):
                 return '匹配成功'
             # Repackage an already verified executable without requiring MNG sources.
@@ -166,6 +172,7 @@ def prepare(game,n,force,log):
         shutil.copy(binary,dest/'MacOS'/exe)
         shutil.copyfile(game_icon(game,info),dest/'Resources/Game.icns')
         b={k:v for k,v in info.items() if not k.startswith('MNG')}
+        b.update(blueprint_tools(info,n))
         b.update(CFBundleIdentifier=identifier,CFBundleName=name[:-4],CFBundleDisplayName=name[:-4],
                  MapBaseCommit=info['MNGSourceCommit'],MapGamePath=str(game),CFBundleIconFile='Game')
         (dest/'Info.plist').write_bytes(plistlib.dumps(b))

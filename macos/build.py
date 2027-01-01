@@ -70,15 +70,35 @@ def patch_map(file,old,new,count=1):
     text=path.read_text()
     if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
     path.write_text(text.replace(old,new))
-for script in ('quest-data.js', 'quest-markers.js'):
+for script in ('quest-data.js', 'quest-markers.js', 'quest-guide-data.js', 'quest-guide.js'):
     shutil.copyfile('Sources/'+script, res/'Map'/script)
-patch_map('index.html', '<script src="data/dragon_paths_rom.js',
-          '<!--QUEST_POINTS-->\n<script src="data/dragon_paths_rom.js')
+patch_map('index.html', '<script src="data/task-save.js',
+          '<!--QUEST_POINTS-->\n<script src="data/task-save.js')
 patch_map('js/app.js', 'var total = (saveObj && saveObj.total) || PROGRESS_TOTALS[k] || 0;',
           '''var total = (saveObj && saveObj.total) || PROGRESS_TOTALS[k] || 0;
     if (window.mapScope === 'quest' && k === '古栗欧克') total = 19;''')
 patch_map('js/app.js', 'chestPlace: chestPlace,',
           "chestPlace: ch.questKind ? ch.questKind + ' · ' + chestPlace : chestPlace,")
+# The map also has a manual-only Gleeok. Keep the denominator identical in
+# background summaries, manual imports, and the visible exploration panel.
+patch_map('js/save-parser.js', "c('古栗欧克', C.BOSSES_GLEEOKS_DEFEATED);",
+          """c('古栗欧克', C.BOSSES_GLEEOKS_DEFEATED);
+    if (window.mapScope === 'quest') out['古栗欧克'].total = 19;""")
+patch_map('js/save-parser.js', '          if (hit) chestDone++;',
+          '''          if (!hit && item.questGet && vb[item.questGet] !== undefined)
+            hit = dv.getUint32(vb[item.questGet], true) === 1;
+          if (hit) chestDone++;''')
+patch_map('js/app.js', '      bindArmorEnhance(aeBox);',
+          """      if (window.questCard) window.questCard(aeBox, m, isEn);
+      bindArmorEnhance(aeBox);""")
+patch_map('js/app.js', '      noteRaw = swLines;',
+          """      noteRaw = swLines;
+      if (m.questPool) noteRaw += isEnSW ? '\\nRandom pool. No item is guaranteed.' : '\\n区域随机候选，非必定出现。';""")
+patch_map('js/app.js', 'chestNote: chestNote,',
+          "chestNote: ch.questNote ? [chestNote, ch.questNote[isEn ? 1 : 0]].filter(Boolean).join('\\n') : chestNote,")
+patch_map('js/app.js', "mScore = scoreTextMatch(m.name || '', secondary, ql);",
+          """mScore = scoreTextMatch(m.name || '', secondary, ql);
+        if (m.questAliases && m.questAliases.includes(ql)) mScore = 0;""")
 editor='save-edit/save-edit.js'
 patch_map(editor,"var NAVI = 'http://127.0.0.1:8766';","var NAVI = location.origin;")
 patch_map(editor,'function loadFromArrayBuffer(buf, source) {','function loadFromArrayBuffer(buf, source, ticket) {')

@@ -8,10 +8,15 @@ s.root = Path(sys.argv[1] if len(sys.argv)>1 else '../王国地图.app/Contents/
 tmp = tempfile.TemporaryDirectory()
 s.support = Path(tmp.name)
 s.localServer = s.host('127.0.0.1',0)
+phone = s.host('127.0.0.1',0)
 class Probe(s.Handler):
     def reply(self,body,code=200,mime='application/json',headers=None,cache=False):
+        if self.path.startswith('/js/app.js') and code==200:
+            body=body.replace(b'window.TOTK = {',b'window.testSearch = doSearch; window.TOTK = {')
+        if role=='hud' and code==302:
+            headers['Location']='/?hud=1'
         if self.path == '/desktop.js' and code == 200:
-            test = """
+            test = Path('Tests/quest_guide.js').read_text() + """
             window.addEventListener('load', () => {
               try {
                 document.querySelector('#layerSwitch [data-layer="19"]').click();
@@ -40,7 +45,7 @@ class Probe(s.Handler):
                 check(countOf('变更怪物') === (quest ? 1106 : 0), 'enemies');
                 check(countOf('散落装备') === (quest ? 98 : 0), 'gear');
                 check(countOf('地图藏宝') === (quest ? 31 : 0), 'treasure');
-                check(countOf('装置与建材') === (quest ? 2176 : 0), 'parts');
+                check(countOf('装置与建材') === (quest ? 2178 : 0), 'parts');
                 check(countOf('材料与物品') === (quest ? 40 : 0), 'materials');
                 const e = TOTK_EXPLORE_SAVE_MAP, byId = new Map(TOTK_MARKERS.map(m=>[m.id,m]));
                 check(Object.keys(e.chests).length===boxes.length, 'save');
@@ -60,18 +65,24 @@ class Probe(s.Handler):
                     }
                   }
                 }
+                verifyGuide(quest, check, byId, boxes);
                 webkit.messageHandlers.mapStatus.postMessage({editorVerified:true});
-              } catch(e) {webkit.messageHandlers.mapStatus.postMessage({error:String(e)})}
+              } catch(e) {webkit.messageHandlers.mapStatus.postMessage({error:"FAILED "+String(e)+" "+e.stack});webkit.messageHandlers.mapStatus.postMessage({editorVerified:true})}
             });
             """
             body += ('\n;' + test.replace('EXPECTED',str(9 if s.edition==3 else 7))).encode()
         return super().reply(body,code,mime,headers,cache)
-s.localServer.RequestHandlerClass=Probe
+s.localServer.RequestHandlerClass=phone.RequestHandlerClass=Probe
 try:
-    for s.edition in (2,3,1):
-        s.secret = secrets.token_hex(16)
-        subprocess.run(['out/webtest','markers'],input=f'http://127.0.0.1:{s.localServer.server_port}/pair/{s.secret}\n',text=True,check=True,timeout=22)
-        print('PASS',s.edition,flush=True)
+    for s.edition,role in [(2,'markers'),(3,'main'),(3,'hud'),(3,'phone'),(1,'markers')]:
+        s.secret=s.sharing=secrets.token_hex(16)
+        server=phone if role=='phone' else s.localServer
+        test=subprocess.run(['out/webtest',role],input=f'http://127.0.0.1:{server.server_port}/pair/{s.secret}\n',
+                            text=True,check=True,timeout=30,stdout=subprocess.PIPE)
+        if 'FAILED' in test.stdout:
+            raise RuntimeError(test.stdout)
+        print('PASS',s.edition,role,flush=True)
 finally:
-    s.localServer.shutdown()
-    s.localServer.server_close()
+    for server in (s.localServer,phone):
+        server.shutdown()
+        server.server_close()

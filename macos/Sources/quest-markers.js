@@ -53,12 +53,8 @@
     // The Lurelin bow already has a stock marker at this exact position.
     const existing = byId.get(3936);
     const reuse = type === '散落装备' && existing?.y === coords[0] && existing.x === coords[1];
-    const m = place(reuse ? existing.id : 19100000 + i, type, layer, name, ...coords);
-    if (type === '古栗欧克') m.desc = '第二探索新增 · 击败后请手动标记完成。';
+    place(reuse ? existing.id : 19100000 + i, type, layer, name, ...coords);
   });
-  const shrine = byId.get(71); // Dungeon085 uses local coordinates.
-  shrine.desc += '\n第二探索：神庙内三处冷气果分别改为闪耀果、混乱花和烟雾蘑菇。';
-  shrine.desc_en += '\nSecond Quest replaces three Ice Fruits with Dazzlefruit, Muddle Bud and Puffshroom.';
   for (const [id, items] of Object.entries(q.devices)) {
     const m = byId.get(+id);
     m.desc = items.join('、');

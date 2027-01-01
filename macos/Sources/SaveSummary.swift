@@ -20,7 +20,8 @@ func summarize() throws {
     ]
     if CommandLine.arguments.contains("--quest") {
         js.evaluateScript("window.mapScope = 'quest';")
-        files += ["data/catalogs.js", "quest-data.js", "quest-markers.js"]
+        files += ["data/catalogs.js", "quest-data.js", "quest-markers.js",
+                  "quest-guide-data.js", "quest-guide.js"]
     }
     for file in files + ["js/save-parser.js", "js/dungeon-layer.js"] {
         let url = map.appendingPathComponent(file)

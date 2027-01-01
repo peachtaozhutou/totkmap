@@ -465,7 +465,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if not self.auth(): return self.reply({},403)
                     data = data.replace(b'__MARK_SCOPE__', markScope().encode())
                     if edition == 3:
-                        data = data.replace(b'<!--QUEST_POINTS-->', b'<script src="quest-data.js"></script><script src="quest-markers.js"></script>')
+                        scripts = ('quest-data', 'quest-markers', 'quest-guide-data', 'quest-guide')
+                        data = data.replace(b'<!--QUEST_POINTS-->', ''.join(
+                            f'<script src="{name}.js"></script>' for name in scripts).encode())
             return self.reply(data, mime=mime,cache=path.startswith(('/tiles_obj/','/assets/')))
         except (OSError, ValueError): return self.reply({},404)
 

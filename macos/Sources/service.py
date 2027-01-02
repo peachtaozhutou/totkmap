@@ -364,7 +364,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.reply(dict(error='读取、备份或写入失败，请检查磁盘空间和权限。'),500)
             return self.reply(result)
         if (not self.auth() or path not in ('/target', '/shared-marks', '/ui-prefs')
-                or not 0 < size <= (8192 if path == '/target' else 32768 if path == '/shared-marks' else 2**21)):
+                or not 0 < size <= (8192 if path == '/target' else 96*1024 if path == '/shared-marks' else 2**21)):
             self.close_connection = True
             return self.reply({}, 403)
         try:
@@ -466,7 +466,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if not self.auth(): return self.reply({},403)
                     data = data.replace(b'__MARK_SCOPE__', markScope().encode())
                     if edition == 3:
-                        scripts = ('quest-data', 'quest-markers', 'quest-guide-data', 'quest-guide')
+                        scripts = ('quest-data', 'quest-markers', 'quest-guide-data', 'quest-guide',
+                                   'quest-patrols', 'gear-removal')
                         data = data.replace(b'<!--QUEST_POINTS-->', ''.join(
                             f'<script src="{name}.js"></script>' for name in scripts).encode())
             return self.reply(data, mime=mime,cache=path.startswith(('/tiles_obj/','/assets/')))

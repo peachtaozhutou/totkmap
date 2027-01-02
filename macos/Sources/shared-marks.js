@@ -25,9 +25,11 @@
   const persist=()=>{try { localStorage.setItem(queueKey,JSON.stringify(pending)); } catch {}};
   const markerIDs = window.mapSharedMarkerIDs;
   const markers = new Set(markerIDs);
-  // Ignore queued numeric IDs that no longer participate in manual sync.
+  const removalKeys = new Set(window.mapRemovalKeys);
+  // Do not let a retired marker or removal key block the rest of the queue.
   for (const id of Object.keys(pending)) {
     if (/^\d+$/.test(id) && !markers.has(id)) delete pending[id];
+    if (id.startsWith('remove:') && !removalKeys.has(id)) delete pending[id];
   }
   let seed=[];
   function mark(id, value) {
@@ -45,6 +47,10 @@
     marker(id,value) {
       if (markers.has(String(id))) mark(String(id),value);
     },
+    removal(id,value) {
+      const key='remove:'+id;
+      if (removalKeys.has(key)) mark(key,value);
+    },
     poll(p) {
       if (p && p.marksRev !== undefined && (p.marksRev !== rev || Object.keys(pending).length)) sync();
     }
@@ -53,10 +59,13 @@
     if (!ready || busy || Date.now()<retry) return;
     busy=true;
     const sent={...pending};
+    // A queued change overrides a seed. Send each ID once to keep even a
+    // full offline replay within the browser's 64 KiB keepalive budget.
+    const initial=seed.filter(id => !(id in sent));
     try {
       const res=await fetch('/shared-marks',{
         method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({scope,seed,changes:sent}),keepalive:true,
+        body:JSON.stringify({scope,seed:initial,changes:sent}),keepalive:true,
         signal:window.AbortSignal?.timeout?.(8000)
       });
       if (!res.ok) throw Error('sync failed');
@@ -65,6 +74,7 @@
       persist();
       seed=[];
       const merged={...data.values,...pending};
+      window.gearRemoval?.apply(merged);
       VoiceMemories.applyShared(merged);
       TOTK_APP.applySharedMarkers(markerIDs,merged);
       rev=data.rev;
@@ -73,6 +83,7 @@
     if (Object.keys(pending).length && Date.now()>=retry) sync();
   }
   document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{
+    window.gearRemoval?.apply(pending);
     seed=VoiceMemories.getData().filter(it=>VoiceMemories.isDone(it.id)).map(it=>it.id);
     seed.push(...TOTK_APP.manualMarkerIDs(markerIDs));
     ready=true;

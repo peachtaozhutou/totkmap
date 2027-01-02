@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <defs>
+    <linearGradient id="mane" x2="0" y2="1">
+      <stop stop-color="#ffad45"/><stop offset=".45" stop-color="#f25729"/><stop offset="1" stop-color="#8c2023"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff4a1"/><stop offset=".52" stop-color="#ffce3d"/><stop offset="1" stop-color="#eb7b17"/>
+    </linearGradient>
+    <linearGradient id="tusk" x2="0" y2="1">
+      <stop stop-color="#fffde8"/><stop offset="1" stop-color="#ffda8e"/>
+    </linearGradient>
+    <g id="ear">
+      <path fill="#ff8c38" d="M40 53 5 43Q6 69 29 78Z"/>
+      <path stroke="none" fill="#802126" d="m31 59-16-6q5 12 14 14Z"/>
+    </g>
+    <g id="eye">
+      <path fill="#ffe963" d="M31 55 55 67Q32 80 31 55Z"/>
+      <path fill="none" stroke="#ffb552" stroke-width="4" d="m34 46 21 12"/>
+    </g>
+    <path id="tooth" fill="url(#tusk)" d="M36 104Q18 100 20 73Q28 87 43 88Z"/>
+  </defs>
+  <g stroke="#281719" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#ear"/><use href="#ear" transform="translate(128 0) scale(-1 1)"/>
+    <path fill="url(#mane)" d="M64 26C30 26 25 45 24 70L17 86 28 89 26 106 39 104 47 117 56 114 64 123 72 114 81 117 89 104 102 106 100 89 111 86 104 70C103 45 98 26 64 26Z"/>
+    <path fill="#542025" d="M34 88Q64 76 94 88L78 107H50Z"/>
+    <path fill="url(#gold)" d="M36 42 25 14 51 26 64 5 77 26 103 14 92 42 76 41 64 52 52 41Z"/>
+    <path fill="#b94a15" stroke="none" d="m64 20 7 12-7 10-7-10Z"/>
+    <use href="#eye"/><use href="#eye" transform="translate(128 0) scale(-1 1)"/>
+    <use href="#tooth"/><use href="#tooth" transform="translate(128 0) scale(-1 1)"/>
+    <path fill="#fa9571" d="M41 80C45 66 83 66 87 80 93 100 80 99 64 97 48 99 35 100 41 80Z"/>
+    <path fill="none" stroke-width="8" d="m54 81 1 6m19-6-1 6"/>
+  </g>
+</svg>

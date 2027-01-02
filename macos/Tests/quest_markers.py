@@ -34,7 +34,7 @@ class Probe(s.Handler):
             headers['Location']='/?hud=1'
         if self.path == '/desktop.js' and code == 200:
             test = '\n'.join(Path(f'Tests/{name}.js').read_text() for name in
-                             ('quest_guide', 'quest_materials', 'camps')) + """
+                             ('quest_guide', 'quest_materials', 'camps', 'patrols')) + """
             window.addEventListener('load', async () => {
               try {
                 document.querySelector('#layerSwitch [data-layer="19"]').click();
@@ -96,6 +96,7 @@ class Probe(s.Handler):
                 verifyGuide(quest, check, byId, boxes);
                 await verifyMaterials(quest,check,byId);
                 await verifyCamps(quest,check,byId);
+                await verifyPatrols(quest,check,byId);
                 webkit.messageHandlers.mapStatus.postMessage({editorVerified:true});
               } catch(e) {webkit.messageHandlers.mapStatus.postMessage({error:"FAILED "+String(e)+" "+e.stack});webkit.messageHandlers.mapStatus.postMessage({editorVerified:true})}
             });

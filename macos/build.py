@@ -62,9 +62,17 @@ index=(res/'Map/index.html').read_text()
 if index.count('src="data/construct_save_map.js')!=1 or not (res/'Map/data/construct_save_map.js').is_file():
     raise ValueError('Expected one upstream construct save map')
 constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
-# Both editions use the same camp IDs. Only share the pins, never the chests
-# linked from their cards. Keep the browser and service allowlists identical.
-camps=list(json.loads(Path('Sources/camp-groups.json').read_text()))
+# Keep both allowlists in sync with the actual pins. Never include a chest
+# just because it is linked from a camp card.
+camp_data=Path('Sources/camp-data.js').read_text()
+def camp_ids(field, filename):
+    rows=json.JSONDecoder().raw_decode(camp_data.split('\n'+field+':',1)[1])[0]
+    ids=[str(row[0]) for row in rows]
+    if set(ids)!=set(json.loads(Path('Sources',filename).read_text())):
+        raise ValueError('Camp group mapping does not match '+field)
+    return ids
+camps=camp_ids('sites','camp-groups.json')
+quest_camps=camp_ids('questSites','quest-camp-groups.json')
 manual_ids=constructs+camps
 # Only these Second Quest pins are manual. The same IDs occur in the
 # original map, and the quest overlay reassigns some other IDs to chests.
@@ -78,34 +86,52 @@ quest_equipment={
 marker_cats={m['id']:m['cat'] for m in markers}
 assert all(marker_cats.get(i)==cat for cat,ids in quest_equipment.items() for i in ids)
 equipment_ids=[str(i) for ids in quest_equipment.values() for i in ids]
-assert constructs and camps and memories and len(equipment_ids)==42
-assert len(set(manual_ids+equipment_ids))==len(manual_ids)+len(equipment_ids)
+patrol_data=Path('Sources/quest-patrols.json').read_text()
+patrols=json.loads(patrol_data)
+assert len({p['actor'] for p in patrols.values()})==len(patrols)==51
+assert {k for k,p in patrols.items() if not p.get('path')}=={'19800049','19800050'}
+quest_manual=quest_camps+equipment_ids+list(patrols)
+assert constructs and camps and quest_camps and memories and len(equipment_ids)==42
+assert len(set(manual_ids+quest_manual))==len(manual_ids)+len(quest_manual)
 shared_ids=manual_ids+[m['id'] for m in memories]
+# A removal flag belongs to a map location, not to a completed item. Loose
+# gear can be flagged without making its completion a shared save marker.
+points=json.JSONDecoder().raw_decode(Path('Sources/quest-data.js').read_text().split('  points: ',1)[1])[0]
+loose_ids=[str(row[0]) for row in points if row[1]=='散落装备']
+removal_keys=['remove:'+i for i in equipment_ids+loose_ids+camps+quest_camps]
+assert len(loose_ids)==98 and len(set(removal_keys))==140+len(camps)+len(quest_camps)
 (res/'Map/shared-ids.json').write_text(json.dumps(shared_ids))
-(res/'Map/shared-ids-quest.json').write_text(json.dumps(shared_ids+equipment_ids))
+(res/'Map/shared-ids-quest.json').write_text(json.dumps(shared_ids+quest_manual+removal_keys))
 shutil.copyfile('Sources/shared-marks.js',res/'Map/shared-marks.js')
 def patch_map(file,old,new,count=1):
     path=res/'Map'/file
     text=path.read_text()
     if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
     path.write_text(text.replace(old,new))
-for script in ('quest-data.js', 'quest-markers.js', 'quest-guide-data.js', 'quest-guide.js',
+for script in ('quest-data.js', 'quest-markers.js', 'quest-guide-data.js', 'quest-guide.js', 'gear-removal.js',
                'camp-data.js', 'camp-markers.js'):
     shutil.copyfile('Sources/'+script, res/'Map'/script)
 shutil.copyfile('Sources/quest-yiga.png',res/'Map/assets/icons/quest-yiga.png')
+shutil.copyfile('Sources/quest-patrol.png',res/'Map/assets/icons/quest-patrol.png')
+(res/'Map/quest-patrols.js').write_text('window.questPatrolData = '+patrol_data+';\n'+
+                                       Path('Sources/quest-patrols.js').read_text())
 shutil.copyfile('Sources/monster-camp.png',res/'Map/assets/icons/monster-camp.png')
-# Upgrade saved filters once. Future layer changes and remote preferences must
-# respect an unchecked camp, including an explicitly cleared layer.
+# Upgrade each new category once across its layers. Keep the existing camp key
+# so that enabling patrols never re-selects camps the player switched off.
 patch_map('js/app.js', '''      pruneSelectedMap(state.selectedByLayer[k]);
     });''', '''      pruneSelectedMap(state.selectedByLayer[k]);
     });
-    const campDefaults = LS_SELECTED + '_camps_v1';
-    if (!loadJson(campDefaults, false)) {
-      for (const c of CATALOGS) {
-        if (c.defaultOn && hasUserSelection(c.layer)) state.selectedByLayer[c.layer][c.id] = true;
-      }
+    const upgrades = new Set();
+    for (const c of CATALOGS) {
+      if (!c.defaultOn || !c.defaultKey) continue;
+      const key = LS_SELECTED + '_' + c.defaultKey;
+      if (loadJson(key, false)) continue;
+      if (hasUserSelection(c.layer)) state.selectedByLayer[c.layer][c.id] = true;
+      upgrades.add(key);
+    }
+    if (upgrades.size) {
       saveJson(LS_SELECTED, state.selectedByLayer);
-      saveJson(campDefaults, true);
+      for (const key of upgrades) saveJson(key, true);
     }''')
 patch_map('js/app.js', '''    bindSelected();
     if (hasUserSelection(state.layer)) return;''', '''    const saved = state.selectedByLayer[state.layer];
@@ -233,8 +259,46 @@ patch_map('save-edit/editor.html','totknavi 读取','读取当前存档')
 patch_map('save-edit/editor.html','通过本机 totknavi 安全写回游戏存档（自动备份 + 双目录同步）','退出游戏后确认写回，自动备份原存档')
 patch_map('index.html','<head>',"""<head>
 <script>window.mapScope="__MARK_SCOPE__";window.mapSharedMarkerIDs="""+json.dumps(manual_ids)+""";
-if (window.mapScope==="quest") window.mapSharedMarkerIDs.push(..."""+json.dumps(equipment_ids)+""");</script>
+if (window.mapScope==="quest") {
+  window.mapSharedMarkerIDs.push(..."""+json.dumps(quest_manual)+""");
+  window.mapRemovalKeys="""+json.dumps(removal_keys)+""";
+}</script>
 <script src="shared-marks.js"></script>""")
+# Count a crossed-out pin once, even if it also has a completion checkmark.
+# Keep the separate completion/profile state and save-driven progress intact.
+patch_map('js/app.js', 'if (state.done && state.done[m.id]) done++;',
+          'if (state.done?.[m.id] || window.gearRemoval?.has(m.id)) done++;')
+patch_map('js/app.js', 'var hasSaveData = state.done && Object.keys(state.done).length > 0;',
+          'var hasSaveData = (state.done && Object.keys(state.done).length > 0) || window.gearRemoval?.size > 0;')
+patch_map('js/app.js', "    var elNo = $('ecNo');",
+          """    window.gearRemoval?.show(opts.custom ? null : m);
+    window.showPatrolRoute?.(opts.custom ? null : m);
+    var elNo = $('ecNo');""")
+# Prefer a position outside the selected patrol while preserving the normal
+# pin/player avoidance fallback on narrow screens.
+patch_map('js/card-layout.js','    var best = null;',"""    var route = window.patrolBounds?.(card);
+    if (route) cands.push([route.right, ty-ch/2], [route.left-cw, ty-ch/2],
+                          [tx-cw/2, route.bottom], [tx-cw/2, route.top-ch]);
+    var best = null;""")
+patch_map('js/card-layout.js','      if (!hitT && !hitP) {',"""      if (!hitT && !hitP) {
+        if (route && r.left < route.right && r.right > route.left &&
+            r.top < route.bottom && r.bottom > route.top) {
+          if (!best) best = { x:lx, y:ly };
+          continue;
+        }""")
+patch_map('js/app.js', "return (isDone ? '✓ ' : '') + disp;",
+          "return (window.gearRemoval?.has(m.id) ? '× ' : isDone ? '✓ ' : '') + disp;")
+patch_map('js/totk-map-engine.js',
+          'var targetAlpha = dgnDim ? (isDone ? 0.14 : 0.22) : (isDone ? 0.45 : 1.0);',
+          '''var crossed = root.gearRemoval?.has(m.id);
+          var faded = crossed || isDone;
+          var targetAlpha = dgnDim ? (faded ? 0.14 : 0.22) : (faded ? 0.45 : 1.0);''')
+patch_map('js/totk-map-engine.js', '''          if (isDone) {
+            if (curAlpha !== 1.0)''', '''          if (crossed) {
+            if (curAlpha !== 1.0) { ctx.globalAlpha = 1.0; curAlpha = 1.0; }
+            root.gearRemoval.drawCross(ctx, x, y, size);
+          } else if (isDone) {
+            if (curAlpha !== 1.0)''')
 # Separate the upstream dungeon calculation from its rendering and storage side effects.
 dungeon='js/dungeon-layer.js'
 patch_map(dungeon,'  function syncFromSave(parsed) {','  function completionFromSave(parsed) {')
@@ -335,6 +399,7 @@ shutil.copyfile('Sources/desktop.js',res/'Map/desktop.js')
 with (res/'Map/css/style.css').open('a', encoding='utf-8') as style:
     style.write('\n' + Path('Sources/sidebar.css').read_text(encoding='utf-8'))
     style.write('\n' + Path('Sources/camp.css').read_text(encoding='utf-8'))
+    style.write('\n' + Path('Sources/gear-removal.css').read_text(encoding='utf-8'))
 shutil.copyfile('Sources/service.py',res/'service.py')
 version=re.search(r"var VERSION = 'TOTKMAP V([0-9.]+)'", (res/'Map/js/app.js').read_text())[1]
 info=dict(CFBundleExecutable='KingdomMap',CFBundleName='王国地图',CFBundleDisplayName='王国地图',CFBundlePackageType='APPL',CFBundleIdentifier='local.zhuzaiou.kingdommap',CFBundleShortVersionString=version,CFBundleVersion=version,CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True,LSMinimumSystemVersion='14.0',NSLocalNetworkUsageDescription='启用手机镜像后，允许同一局域网的设备浏览地图和位置。',NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True))

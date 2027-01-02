@@ -1,9 +1,10 @@
 // Run after the edition-specific chest table has been applied, before indexing.
 // Camp IDs are manual map pins only. Keep them out of the save and progress maps.
 (() => {
-  const {labels, kits, sites} = window.campData;
+  const {labels, kits, sites, questSites} = window.campData;
   delete window.campData;
   const quest = window.mapScope === 'quest';
+  if (quest) sites.push(...questSites);
   const name = '怪物营地', en = 'Monster Camp', icon = 'monster-camp.png';
   window.TOTK_NAMES_EN[name] = en;
   const types = {
@@ -19,7 +20,8 @@
   const groups = new Map();
   for (const layer of [18, 19, 20]) {
     const template = TOTK_CATALOGS.find(c => c.layer === layer && c.name === '西诺克斯');
-    const c = {...template, id:23000 + layer, name, icon, count:0, showName:false, defaultOn:true};
+    const c = {...template, id:23000 + layer, name, icon, count:0, showName:false,
+               defaultOn:true, defaultKey:'camps_v1'};
     TOTK_CATALOGS.push(c);
     groups.set(layer, c);
   }
@@ -49,9 +51,11 @@
     const lang = isEn ? 1 : 0, label = i => labels[i][lang];
     const edition = quest ? (isEn ? 'Second Quest' : '第二探索') : (isEn ? 'Original' : '原版');
     document.getElementById('ecChip').textContent = (isEn ? en : name) + ' · ' + edition;
+    const enemies = total + (total === 1 ? ' enemy' : ' enemies');
     const title = type === 'camp'
-      ? (isEn ? total + ' enemies · ' + team.length + ' loadouts' : total + ' 只怪物 · ' + team.length + ' 种配置')
-      : types[type][lang] + ' · ' + total + (isEn ? ' enemies' : ' 只');
+      ? (isEn ? enemies + ' · ' + team.length + (team.length === 1 ? ' loadout' : ' loadouts')
+              : total + ' 只怪物 · ' + team.length + ' 种配置')
+      : types[type][lang] + ' · ' + (isEn ? enemies : total + ' 只');
     document.getElementById('ecName').textContent = title;
     const panel = add(container, 'div', 'camp-panel');
     if (chest) {

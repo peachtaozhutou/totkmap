@@ -24,7 +24,7 @@ function verifyGuide(quest, check, byId, boxes) {
   check(task('TreasureOfLamda_Dream2').name===(quest?'拉姆达的财宝 魔吉拉的面具':'拉姆达的财宝 织梦之勇者服2'),'quest title');
   check(box('Dc-005').drop_zh===(quest?'矿工':'挖掘车'),'schematic');
   if (quest) {
-    check(TOTK_MARKERS.filter(m=>!m.camp).length===4001 && Object.keys(save.fabrics).length===47,'marker counts');
+    check(TOTK_MARKERS.filter(m=>!m.camp).length===4052 && Object.keys(save.fabrics).length===47,'marker counts');
     check([19100002,19100082,19100196,19101703].every(id=>!byId.has(id)) &&
       byId.get(19400000).desc.includes('爆裂冲击弹 ×4') &&
       byId.get(19400000).desc_en.includes('Explosive Upheaval Charge ×4'),'Yiga shop merchandise');

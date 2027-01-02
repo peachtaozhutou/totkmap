@@ -1,0 +1,29 @@
+/* Keep the mark next to the name and leave Copy at the end of the row. */
+.ec-name-row #ecName:has(+ #ecRemove) {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+#ecRemove {
+  flex: none;
+  margin: 1px auto 0 0;
+  padding: 2px 9px;
+  border: 1px solid #d96b68;
+  border-radius: 4px;
+  background: rgba(151, 34, 35, .14);
+  color: #ffaaa3;
+  font-size: 12px;
+  line-height: 19px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#ecRemove:hover { background: rgba(198, 61, 57, .32); }
+#ecRemove[aria-pressed="true"] {
+  background: #b73032;
+  border-color: #ff817a;
+  color: white;
+}
+#ecRemove:focus-visible { outline: 2px solid #ffce88; outline-offset: 2px; }
+@media (max-width: 720px) {
+  #ecRemove { min-height: 32px; padding-inline: 12px; margin-top: 0; }
+}

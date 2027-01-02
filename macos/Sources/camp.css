@@ -1,0 +1,50 @@
+.camp-panel {
+  margin-top: 8px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: #cdded6;
+  font-size: 12px;
+}
+/* Narrow views use the map's own scroll area, including the card header. */
+@media (min-width: 721px) {
+  .camp-panel {
+    max-height: min(44vh, 365px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #587465 transparent;
+    padding-right: 4px;
+  }
+}
+.camp-reward {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  width: 100%;
+  border: 1px solid #846d40;
+  border-radius: 6px;
+  background: #f4ca7110;
+  color: #ffdb94;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.camp-reward:hover { background: #f4ca7122; }
+.camp-reward span:first-child { white-space: nowrap; }
+.camp-reward span:last-child { margin-left: auto; font-size: 18px; line-height: 1; }
+.camp-unit { padding: 6px 0; border-bottom: 1px solid #a8dcc528; }
+.camp-line { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #f1f5f3; }
+.camp-line small {
+  color: #98e2c3;
+  border: 1px solid #86c9ae66;
+  font-size: 10px;
+  border-radius: 4px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.camp-qty { margin-left: auto; color: #ffdb94; font-variant-numeric: tabular-nums; }
+.camp-gear { margin-top: 2px; }
+.camp-loot { margin-top: 6px; }
+.camp-loot b { color: #ffdb94; font-size: 13px; }
+.camp-note { font-size: 11px; color: #aec4bb; margin: 5px 0 2px; }

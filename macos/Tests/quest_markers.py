@@ -12,7 +12,11 @@ phone = s.host('127.0.0.1',0)
 class Probe(s.Handler):
     def reply(self,body,code=200,mime='application/json',headers=None,cache=False):
         if self.path.startswith('/js/app.js') and code==200:
-            body=body.replace(b'window.TOTK = {',b'window.testSearch = doSearch; window.TOTK = {')
+            body=body.replace(b'window.TOTK = {',b'window.testSearch = doSearch; window.testLoadSelected = loadSelected; window.TOTK = {')
+            if role=='phone':
+                body=b"""window.testLegacyFilters=true;
+                    localStorage.setItem('totkmap_selected_v2',JSON.stringify({18:{62:true},19:{233:true}}));
+                    """+body
             if s.edition==3:
                 body=b"""localStorage.setItem(window.mapStorageKey('totkmap_manual_profiles_v1'),
                     JSON.stringify({active:'default',profiles:{default:{name:'test',done:{
@@ -29,7 +33,8 @@ class Probe(s.Handler):
         if role=='hud' and code==302:
             headers['Location']='/?hud=1'
         if self.path == '/desktop.js' and code == 200:
-            test = Path('Tests/quest_guide.js').read_text() + Path('Tests/quest_materials.js').read_text() + """
+            test = '\n'.join(Path(f'Tests/{name}.js').read_text() for name in
+                             ('quest_guide', 'quest_materials', 'camps')) + """
             window.addEventListener('load', async () => {
               try {
                 document.querySelector('#layerSwitch [data-layer="19"]').click();
@@ -90,6 +95,7 @@ class Probe(s.Handler):
                 }
                 verifyGuide(quest, check, byId, boxes);
                 await verifyMaterials(quest,check,byId);
+                await verifyCamps(quest,check,byId);
                 webkit.messageHandlers.mapStatus.postMessage({editorVerified:true});
               } catch(e) {webkit.messageHandlers.mapStatus.postMessage({error:"FAILED "+String(e)+" "+e.stack});webkit.messageHandlers.mapStatus.postMessage({editorVerified:true})}
             });

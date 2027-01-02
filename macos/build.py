@@ -70,9 +70,33 @@ def patch_map(file,old,new,count=1):
     text=path.read_text()
     if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
     path.write_text(text.replace(old,new))
-for script in ('quest-data.js', 'quest-markers.js', 'quest-guide-data.js', 'quest-guide.js'):
+for script in ('quest-data.js', 'quest-markers.js', 'quest-guide-data.js', 'quest-guide.js',
+               'camp-data.js', 'camp-markers.js'):
     shutil.copyfile('Sources/'+script, res/'Map'/script)
 shutil.copyfile('Sources/quest-yiga.png',res/'Map/assets/icons/quest-yiga.png')
+shutil.copyfile('Sources/monster-camp.png',res/'Map/assets/icons/monster-camp.png')
+# Upgrade saved filters once. Future layer changes and remote preferences must
+# respect an unchecked camp, including an explicitly cleared layer.
+patch_map('js/app.js', '''      pruneSelectedMap(state.selectedByLayer[k]);
+    });''', '''      pruneSelectedMap(state.selectedByLayer[k]);
+    });
+    const campDefaults = LS_SELECTED + '_camps_v1';
+    if (!loadJson(campDefaults, false)) {
+      for (const c of CATALOGS) {
+        if (c.defaultOn && hasUserSelection(c.layer)) state.selectedByLayer[c.layer][c.id] = true;
+      }
+      saveJson(LS_SELECTED, state.selectedByLayer);
+      saveJson(campDefaults, true);
+    }''')
+patch_map('js/app.js', '''    bindSelected();
+    if (hasUserSelection(state.layer)) return;''', '''    const saved = state.selectedByLayer[state.layer];
+    bindSelected();
+    if (saved) return;''')
+patch_map('js/app.js', 'if (list.indexOf(c.id) >= 0) state.selected[c.id] = true;',
+          'if (c.defaultOn || list.indexOf(c.id) >= 0) state.selected[c.id] = true;')
+# A peer may not have visited our current layer yet.
+patch_map('js/app.js', '          bindSelected();\n          saveJson(LS_SELECTED, state.selectedByLayer);',
+          '          selectDefault();\n          saveJson(LS_SELECTED, state.selectedByLayer);')
 patch_map('js/app.js', '    for (var did in cur.done) {',
           '    window.questMergeYigaMarks?.(cur);\n    for (var did in cur.done) {')
 # Second Quest scene parts use the existing material panel, map clusters and
@@ -133,7 +157,8 @@ patch_map('js/totk-map-engine.js','      for (var i = self._exploreLayers.length
       }
       for (var i = self._exploreLayers.length - 1; i >= 0; i--) {''')
 patch_map('index.html', '<script src="data/task-save.js',
-          '<!--QUEST_POINTS-->\n<script src="data/task-save.js')
+          '<!--QUEST_POINTS-->\n<script src="camp-data.js"></script>\n'
+          '<script src="camp-markers.js"></script>\n<script src="data/task-save.js')
 patch_map('js/app.js', 'var total = (saveObj && saveObj.total) || PROGRESS_TOTALS[k] || 0;',
           '''var total = (saveObj && saveObj.total) || PROGRESS_TOTALS[k] || 0;
     if (window.mapScope === 'quest' && k === '古栗欧克') total = 19;''')
@@ -153,7 +178,8 @@ patch_map('js/save-parser.js', '          if (hit) chestDone++;',
             hit = dv.getUint32(vb[item.questGet], true) === 1;
           if (hit) chestDone++;''')
 patch_map('js/app.js', '      bindArmorEnhance(aeBox);',
-          """      if (window.questCard) window.questCard(aeBox, m, isEn);
+          """      if (m.camp) window.campCard(aeBox, m, isEn);
+      else if (window.questCard) window.questCard(aeBox, m, isEn);
       bindArmorEnhance(aeBox);""")
 patch_map('js/app.js', '      noteRaw = swLines;',
           """      noteRaw = swLines;
@@ -284,6 +310,7 @@ shutil.copyfile('Sources/audio-route.js',res/'Map/audio-route.js')
 shutil.copyfile('Sources/desktop.js',res/'Map/desktop.js')
 with (res/'Map/css/style.css').open('a', encoding='utf-8') as style:
     style.write('\n' + Path('Sources/sidebar.css').read_text(encoding='utf-8'))
+    style.write('\n' + Path('Sources/camp.css').read_text(encoding='utf-8'))
 shutil.copyfile('Sources/service.py',res/'service.py')
 version=re.search(r"var VERSION = 'TOTKMAP V([0-9.]+)'", (res/'Map/js/app.js').read_text())[1]
 info=dict(CFBundleExecutable='KingdomMap',CFBundleName='王国地图',CFBundleDisplayName='王国地图',CFBundlePackageType='APPL',CFBundleIdentifier='local.zhuzaiou.kingdommap',CFBundleShortVersionString=version,CFBundleVersion=version,CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True,LSMinimumSystemVersion='14.0',NSLocalNetworkUsageDescription='启用手机镜像后，允许同一局域网的设备浏览地图和位置。',NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True))

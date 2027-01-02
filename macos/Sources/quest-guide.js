@@ -40,7 +40,9 @@
   const fire = TOTK_CHESTS_OFFICIAL.find(b => b.drop === 'Obj_SubstituteCloth_60');
   save.fabrics[linked(fire)[0].id] = fire.drop;
   fire.questGet = 0x1debe051;
-  save.questRewards = {[fire.id]: '0x1debe051'};
+  save.questRewards[fire.id] = '0x1debe051';
+  // Possessing the ★ quest reward does not prove the base chest was opened.
+  linked(boxes.get('Gc-854'))[0].questChestOnly = true;
 
   // Recipe costs belong to the step before upgrading. A missing first recipe
   // can indicate an exchange. Do not manufacture a Great Fairy cost for it.
@@ -108,8 +110,7 @@
   for (const index of [...Object.values(q.gear), ...Object.values(q.bonus)]) {
     dict[local(index,0)] = local(index,1);
   }
-  Object.assign(dict, {'变更怪物':'Changed monsters','散落装备':'Loose equipment','装置与建材':'Devices & building parts',
-    '材料与物品':'Materials & items','地图藏宝':'Old Map treasures','怪物配装':'Monster gear','装备变化':'Equipment changes',
+  Object.assign(dict, {'散落装备':'Loose equipment','地图藏宝':'Old Map treasures',
     '先民':'Ancient','织梦之勇者·红':'Red Mail','织梦之勇者·蓝':'Blue Mail'});
   // The chest card links to the first marker. Keep the physical reward ahead
   // of a secondary Old Map destination, independent of treasure table order.
@@ -155,6 +156,7 @@
     return label[lang]+' '+atk+' · '+dur+'\n'+effects[key][lang];
   }
   const hints = {
+    'Gc-854':['基础款防御 3。沃托里村任务「爸爸的蓝色衬衫」另奖一星款，防御 5。','Base shirt, defense 3. Dad’s Blue Shirt in Lurelin Village awards a separate ★ shirt with 5 defense.'],
     'Sc-048':['采石之岛。','Sky Mine.'],
     'Sc-090':['星见之岛内部。','Inside Starview Island.'],
     'Sc-140':['左纳尼乌姆制炼之岛。','Zonaite Forge Island.'],
@@ -297,26 +299,122 @@
     describe(m,...details);
     m.full += ' '+details[1];
   }
-  // Same actor, different equipment. Keep these opt-in, separate from type swaps.
-  const changes = new Map();
-  for (const [offset,[layer,x,z,h,label,index,equipment]] of q.placements.entries()) {
-    const cid = 21000+layer*10+Number(equipment);
-    if (!changes.has(cid)) {
-      const template = cat(layer,equipment ? '武器' : '西诺克斯');
-      const c = {...template,id:cid,name:equipment ? '装备变化' : '怪物配装',count:0};
-      TOTK_CATALOGS.push(c);
-      catNames.set(cid,c.name);
-      changes.set(cid,c);
+  // Keep each uncertain scene ID on its exact material point, not the
+  // entire type (most stone slabs and emitters have verified actors).
+  for (const m of window.TOTK_MATERIALS?.materials || []) {
+    if (!m.questSpots) continue;
+    for (const ids of Object.values(m.questSpots)) {
+      for (const id of ids) {
+        const actor=q.unverifiedActors[id];
+        if (!actor) continue;
+        (m.questWarnings ??= {})[id]=actor;
+        if (!m.actors.includes(actor)) m.actors.push(actor);
+      }
     }
-    const c=changes.get(cid);
-    const m = {id:19500000+offset,layer,cat:cid,icon:c.icon,x:z,y:x,z:h};
-    rename(m,...pair(label));
-    describe(m,kit(index,0),kit(index,1));
-    m.full += ' '+m.desc_en;
-    TOTK_MARKERS.push(m);
-    byId.set(m.id,m);
-    c.count++;
   }
+
+  // The floor overlay loads later than the main marker and task tables.
+  function syncFloors() {
+    for (const floor of window.TOTK_DUNGEONS || []) {
+      for (const c of floor.chests || []) {
+        const b=boxes.get(c.no);
+        if (b && b.guid===c.guid) Object.assign(c,{drop:b.drop,drop_zh:b.drop_zh});
+      }
+      for (const gate of floor.gates || []) {
+        if (floor.key!=='castle' || gate.kind!=='ladder' || !gate.hint_zh?.includes('黄昏弓')) continue;
+        gate.hint_zh='沿爬梯前往本丸高塔上层。最高塔尖破口处可拾取幻影阔剑。黄昏之弓在地底沙漠竞技场 Dc-271。';
+        gate.hint_en='Climb toward the broken Sanctum spire for the Phantom Broadsword. The Dusk Bow is in the Desert Coliseum, Dc-271.';
+      }
+    }
+  }
+  if (window.TOTK_DUNGEONS) syncFloors();
+  else document.addEventListener('DOMContentLoaded',syncFloors,{once:true});
+
+  Object.assign(dict,{
+    '矿工':'Miner','激光脉冲发射器':'Laser Pulser','电击骑士':'Shock Knight','烧胎起步':'Burnout',
+    '水上自行车':'Water Bike','三级火箭':'Three-Stage Rocket','自动直升机':'Auto Helicopter','巡航导弹':'Cruise Missile',
+    '攀爬者':'Climber','一拳超人 Mk. II':'One Punch Man Mk. II','深渊搬运者':'Depths Hauler','水上摩托':'Jet Ski',
+    '转换卡车':'Convertible Truck','平衡车':'Balancer','流星人':'Meteor Man','空中支援':'Air Support',
+    '暴风云':'Storm Cloud','双翼直升机':'Twin-Rotor Helicopter','自启动双轮漫游车':'Self-Starting Two-Wheel Rover',
+    '脏弹':'Dirty Bomb','即时堡垒':'Instant Fortress','轰鸣破坏者':'Rumbling Wrecker','蝎子':'Scorpion',
+    '蚊子':'Mosquito','平衡板':'Balance Board','蝎王':'Scorpion King','爆破摩托':'Blast Bike',
+    '双模式无人机':'Dual-Mode Drone','闪电拉里':'Lightning Larry','逃生舱':'Escape Pod',
+    '脉冲光束炮塔':'Pulsed Beam Turret','巴博机械':'Babo Machine',
+    '左纳尼乌姆 ×3':'Zonaite ×3','黄玉 ×3':'Topaz ×3','蓝宝石 ×3':'Sapphire ×3','蛋白石 ×5':'Opal ×5',
+    '潜行药（一级）':'Sneaky Elixir (Lv. 1)','粗棒 + 尖刺球':'Thick Stick + Spiked Ball',
+    '结实长棒 + 多节长棒':'Sturdy Long Stick + Gnarled Long Stick'
+  });
+  for (const b of boxes.values()) {
+    if (!b.drop.startsWith('Obj_AutoBuilderDraftAssassin_') || !dict[b.drop_zh]) continue;
+    for (const m of linked(b)) rename(m,'依盖队设计图：'+b.drop_zh,'Yiga Schematic: '+dict[b.drop_zh]);
+  }
+  for (const [id,zh,en] of [
+    [3167,'两栖气垫船','Amphibious Hovercraft'], [3178,'强力雷击船','Powerful Shock Boat'],
+    [3180,'强力即时加农炮','Powerful Instant Cannon'], [3171,'热气球','Hot-Air Balloon'],
+    [3323,'强力光线摩托','Powerful Beam Bike'], [3170,'跑道风扇飞机','Runway Fan Plane']
+  ]) rename(byId.get(id),'设计图石板：'+zh,'Schema Stone: '+en);
+  describe(byId.get(3167),'两栖气垫船','Amphibious Hovercraft');
+  for (const [ids,zh,en] of [
+    [[3956,3957],'旅人之弓',"Traveler’s Bow"], [[3988],'骑士之弓',"Knight’s Bow"], [[3990],'格鲁德之弓','Gerudo Bow'],
+    [[2231,3595],'岩家巨人','Battle Talus'], [[2955,2957,2959,3559],'熔岩巨人','Igneo Talus'],
+    [[3650,3667],'冰岩巨人','Frost Talus']
+  ]) {
+    for (const id of ids) {
+      const m=byId.get(id);
+      rename(m,zh,en);
+      if (m.desc) m.desc=m.desc.replace('岩石巨人',zh);
+    }
+  }
+  for (const [id,zh,en,place,placeEn] of [
+    [8707,'格鲁德之枪','Gerudo Spear','卡拉卡拉集市西侧哨塔残垣','West watchtower ruins, Kara Kara Bazaar'],
+    [8711,'木枝','Tree Branch','利特村飞行训练场','Flight Range, Rito Village']
+  ]) {
+    const m=byId.get(id);
+    rename(m,zh,en);
+    describe(m,place+'。按场景配置标注，事件是否替换物品待实测。',placeEn+'. Scene placement only. Event changes unverified.');
+  }
+  for (const [id,from,to] of [[2246,'魔像头部','魔像的头部'],[2630,'滑撬','滑橇']]) {
+    const m=byId.get(id);
+    m.desc=m.desc.replace(from,to);
+    m.full=m.name+' '+m.desc;
+  }
+  describe(byId.get(3374),'古老祭坛遗迹内有一只魔犹伊。附近宝箱 Gc-807 可获得橡胶紧身裤。',
+    'One Bubbulfrog inside the Ancient Altar Ruins. Nearby chest Gc-807 holds the Rubber Tights.');
+  describe(byId.get(2901),'拉姆达的财宝 时之笛 · 解开石柱影子的谜题，进入洞窟取得希克面罩（Gc-336）。',
+    'Misko’s Treasure: Ocarina of Time. Solve the shadow puzzle and collect Sheik’s Mask in Gc-336.');
+  for (const [id,dragon,en] of [[3153,'奥尔龙','Dinraal'],[2753,'聂尔龙','Naydra'],[2754,'费罗龙','Farosh']]) {
+    describe(byId.get(id),'将'+dragon+'的鳞片放入泉水中。完成三泉任务后，返回忘却神殿向母亲女神像祈祷可获海利亚盾。',
+      'Offer '+en+'’s Scale in the spring. After all three offerings, pray at the Mother Goddess Statue in the Forgotten Temple for the Hylian Shield.');
+  }
+  describe(byId.get(8725),'在三处泉水献上对应龙的鳞片后，回到忘却神殿最深处祈祷，可获海利亚盾。天空的白刃剑在地底 Dc-053。',
+    'Offer a scale at each spring, then pray here in the Forgotten Temple for the Hylian Shield. The White Sword of the Sky is in Dc-053.');
+  for (const [id,zh,newZh,en,newEn] of [
+    [170,'神兽兵装·露塔','水之贤者基雅的面具','Vah Ruta Divine Helm',dict['水之贤者基雅的面具']],
+    [170,'卓拉之剑','卓拉英杰的布料','Zora Sword','Zora-Champion Fabric'],
+    [2035,'神兽兵装·梅德','风之贤者库拉斐卡的面具','Vah Medoh Divine Helm',dict['风之贤者库拉斐卡的面具']],
+    [163,'速速胡萝卜','毅力胡萝卜','Swift Carrot','Endura Carrot'],
+    [163,'力量岩盐烤蟹','格鲁德王的布料','Mighty Salt-Grilled Crab','Gerudo-King Fabric'],
+    [176,'毅力胡罗卜。卢比。酥麻凤蝶','毅力胡萝卜、卢比、左纳乌的布料','Electric Darner/Sunset Firefly','Zonai Fabric'],
+    [180,'速速蘑菇','海拉鲁蘑菇 ×8','Rushroom','Hylian Shroom ×8']
+  ]) {
+    const m=byId.get(id);
+    describe(m,m.desc.replace(zh,newZh),m.desc_en.replace(en,newEn));
+  }
+
+  const trials={
+    288:'平衡之形',79:'吻合之形',504:'飘浮之物',2262:'劳鲁的祝福',86:'战斗的教导 盾的精髓',
+    293:'战斗的教导 投掷的精髓',415:'劳鲁的祝福',245:'战斗的教导'
+  };
+  const shrineNotes={
+    422:['将冰块和石板组合，挡住火焰。通过第一道门后，宝箱在左侧平台上。',
+      'Use ice and stone slabs to block the flames. Look for the chest on the left platform past the first gate.'],
+    2270:['命中神庙内的所有靶子即可通关，建议使用附加炸弹花的箭矢。',
+      'Hit all the targets in the shrine. Arrows fused with Bomb Flowers make this easier.'],
+    3156:['与神庙互动后，从冰水中取出水晶。融冰后找到的洞窟宝箱 Gc-015 内为滑橇胶囊 ×3。如打算用翼运送水晶，请自备翼胶囊。',
+      'Retrieve the crystal from the icy water. Melting the ice reveals Gc-015 with three Sled capsules. Bring your own Wing capsule if using a Wing.'],
+    593:['先在依盖队的三处据点集齐套装，穿齐后参加干部试炼。完成试炼即可进入干部身后的房间。',
+      'Collect the three armor pieces at Yiga bases. Wear the full set to take the Blademaster exam and gain entry to the room behind him.']
+  };
   // Dungeons use interior coordinates. Link contents to the entrance and keep
   // each puzzle guide, replacing the stale reward line in both languages.
   for (const [id,items] of Object.entries(q.shrines)) {
@@ -326,6 +424,15 @@
     let note = ['',''];
     if (m.id===71) note = ['三处冷气果改为闪耀果、混乱花和烟雾蘑菇。','Three Ice Fruits are now Dazzlefruit, Muddle Bud and Puffshroom.'];
     if (q.inside[id]) note = both(l => [note[l],...q.inside[id].map(([i,k]) => local(i,l)+' · '+kit(k,l))].filter(Boolean).join('\n'));
+    if (guide && (trials[id] || shrineNotes[id])) {
+      guide.trial_zh=trials[id] || guide.trial_zh;
+      guide.trial_en=guide.trial_en || m.desc_en.match(/^Trial: (.*)/)?.[1] || '';
+      guide.place_zh=guide.place_zh.replace(/伊盖队/g,'依盖队');
+      guide.note_zh=guide.note_zh.replace('名中','命中');
+      if (shrineNotes[id]) [guide.note_zh,guide.note_en]=shrineNotes[id];
+      describe(m,'名称：'+guide.trial_zh+'\n位置：'+guide.place_zh+'\n注意事项：'+guide.note_zh,
+        'Trial: '+guide.trial_en+'\nLocation: '+guide.place_en+'\nNotes: '+guide.note_en);
+    }
     const existing = [m.desc || '',m.desc_en || ''];
     describe(m,...both(l => [existing[l].replace(/(?:^|\n)(?:宝箱[:：]|Chest:)[\s\S]*/i,''), note[l], (l?'Chest: ':'宝箱：')+loot[l]].filter(Boolean).join('\n')));
     m.full += ' '+loot.join(' ');
@@ -335,8 +442,14 @@
         guide.note_zh = [guide.note_zh,note[0]].filter(Boolean).join('\n');
         guide.note_en = [guide.note_en,note[1]].filter(Boolean).join('\n');
       }
+      const en=window.TOTK_SHRINES_GUIDE_EN?.[id];
+      if (en) Object.assign(en,{note:guide.note_en,chest:guide.chest_en});
     }
   }
+  for (const no of ['Gc-881','Dc-315']) {
+    boxes.get(no).questNote=['可读取当前开箱记录，刷新后能否保持待实测。','Current chest state only. Persistence after a reset is unverified.'];
+  }
+  boxes.get('Gc-250').questNote=['仅查到附加装备，实际开箱奖励待实测。','Only the attached weapon is specified. Actual loot is unverified.'];
   fire.questNote=['此箱缺少独立开箱记录，地图也会根据火之贤者布料的获取记录标记。','This chest has no separate save flag. The map also checks acquisition of the Fire Sage fabric.'];
 
   // The surface statue has the conditional armor exchanges, but does not
@@ -371,52 +484,183 @@
     Junior_Rider:['骑手','Rider'],Junior_Rider_Bow:['骑射手','Mounted archer'],
     Junior_GateKeeper:['守卫','Guard'],Middle_Gatekeeper:['干部守卫','Blademaster guard']
   };
-  dict['依盖队掉落']='Yiga drops';
+  const mergedYiga = new Map();
+  const yigaDrop = pair(q.bonus.Item_Enemy_YigaTrick);
   for (const layer of [18,19]) {
-    const c={...cat(layer,'西诺克斯'),id:22000+layer,name:'依盖队掉落',count:0};
+    const c={...cat(layer,'西诺克斯'),id:22000+layer,name:'依盖队',icon:'quest-yiga.png',count:0};
     TOTK_CATALOGS.push(c);
     catNames.set(c.id,c.name);
-    for (const [index,[l,x,z,h,group]] of q.yiga.entries()) {
+    for (const indices of q.yigaGroups) {
+      const index=indices[0], [l,x,z,h]=q.yiga[index];
       if (l!==layer) continue;
       const m={id:19600000+index,layer,cat:c.id,icon:c.icon,y:x,x:z,z:h};
-      const labels=both(n=>group.map(k=>roles[k][n]).join(' / '));
-      rename(m,'依盖队 · '+labels[0],'Yiga · '+labels[1]);
-      describe(m,'可能掉落爆裂冲击弹。标记为遭遇起点，敌人会移动，部分需要触发战斗。',
-        'Possible drop · '+itemName('Item_Enemy_YigaTrick',1)+'. Encounter origin only. Enemies may move or require an event.');
-      m.full+=' '+pair(q.bonus.Item_Enemy_YigaTrick).join(' ');
+      for (const i of indices.slice(1)) mergedYiga.set(19600000+i,m.id);
+      const group=[...new Set(indices.flatMap(i=>q.yiga[i][4]))];
+      const labels=both(n=>group.map(k=>roles[k][n]).join(n?', ':'、'));
+      rename(m,c.name,'Yiga');
+      m.full=m.name+' '+m.en;
+      describe(m,'出没成员 · '+labels[0]+'\n可能掉落 · '+yigaDrop[0]+'\n敌人会移动，部分遭遇需要触发。',
+        'Nearby enemies · '+labels[1]+'. Possible drop · '+yigaDrop[1]+'.\nEnemies may move or require an event.');
+      aliases(m,[...yigaDrop,...group.flatMap(k=>roles[k])]);
       TOTK_MARKERS.push(m);
       c.count++;
     }
   }
-
-  // The two guide tables feed different views. Change the reward only for
-  // tasks whose actual treasure source is known, preserving quest IDs/flags.
-  const rewards = {
-    Connect_AkkareMaze:['Dc-034'], Connect_GerudoMaze:['Dc-281'], Connect_TabantaMaze:['Dc-012'],
-    GerudoDesertTreasure:['Gc-680'], GoronPond:['Gc-141'], Rito_MedoArmor:['Gc-013'], Zora_RuttaTreasure:['Gc-483'],
-    TreasureOfLambda:['Gc-281'], TreasureOfLamda_FierceDeity:['Gc-056','Gc-319','Gc-523','Gc-292'],
-    TreasureOfLamda_Dream:['Gc-331'], TreasureOfLamda_Dream2:['Gc-605'], TreasureOfLamda_Dream3:['Gc-336'],
-    TreasureOfLamda_DuelPeak:['Gc-742'], TreasureOfLamda_Gerudo:['Gc-506'], TreasureOfLamda_Pirate:['Gc-862']
+  // Consolidate old marks in the active profile before computing progress.
+  // Retiring the old IDs lets the player uncheck the merged encounter later.
+  window.questMergeYigaMarks = ({done,undone}) => {
+    for (const [oldId,id] of mergedYiga) {
+      if (!done[oldId] && !undone[oldId]) continue;
+      if (done[oldId] && !undone[oldId]) {
+        done[id]=true;
+        delete undone[id];
+      }
+      delete done[oldId];
+      delete undone[oldId];
+    }
   };
+
+  // Keep quest keys and progress flags stable. Take loot names from the same
+  // chest or event pins that the player sees on the map.
+  const chests = {
+    Connect_AkkareMaze:'Dc-034', Connect_GerudoMaze:'Dc-281', Connect_TabantaMaze:'Dc-012',
+    GerudoDesertTreasure:'Gc-680', GoronPond:'Gc-141', Rito_MedoArmor:'Gc-013', Zora_RuttaTreasure:'Gc-483',
+    TreasureOfLambda:'Gc-281', TreasureOfLamda_FierceDeity:'Gc-292',
+    TreasureOfLamda_Dream:'Gc-331', TreasureOfLamda_Dream2:'Gc-605', TreasureOfLamda_Dream3:'Gc-336',
+    TreasureOfLamda_DuelPeak:'Gc-742', TreasureOfLamda_Gerudo:'Gc-506', TreasureOfLamda_Pirate:'Gc-862',
+    CreateArmor:'Gc-488', Createshinguard:'Sc-088'
+  };
+  const titles = {
+    TreasureOfLamda_Dream:['黄昏公主','Twilight Princess'],
+    TreasureOfLamda_Dream2:['魔吉拉的面具','Majora’s Mask'],
+    TreasureOfLamda_Dream3:['时之笛','Ocarina of Time'],
+    TreasureOfLamda_FierceDeity:['恶灵装备','Evil Spirit Armor']
+  };
+  const eventRewards = {
+    AisyaRescue:[19400006], FindWhiteHorse:['紫卢比','毅力胡萝卜'], FirstskyislandReturns:[2876],
+    GerudoCanyon_TumbleweedSweep:['格鲁德双手剑'], GoronReturntoNature:[19400001],
+    Goron_MiniGame_Tutorial_03:['木箭 ×10',2777], Hateno_CoolGuy:['海拉鲁蘑菇 ×8'],
+    HorseInnChallenge003:['左纳乌能源'], Know_FourStonePlates:[19400002], NewCanyonMissingPersonsCase:['星星碎片'],
+    Raise_GoddesStatue:[19400011], SaihateSubjugation:['费罗龙的犄角'], ZonauReliefSearch:['银卢比',19400008],
+    ZoraStatue_Picture:[19400005], ExcavateFossil2:['银卢比'], ExcavateFossil3:['金卢比'],
+    GoneSnowQueen:['左纳尼乌姆之坚盾'], Hebra_SkyRingChallenge:[19400004,'紫卢比'],
+    MonsterFigures05:['钻石',19400007], Uotori_WhiteLineGame:[19400012],
+    BlindRuinsTreasure:[19400003,'大容量电池','钻石']
+  };
+  const english={
+    '紫卢比':'Purple Rupee','银卢比':'Silver Rupee','金卢比':'Gold Rupee','木箭 ×10':'Arrows ×10',
+    '海拉鲁蘑菇 ×8':'Hylian Shroom ×8','费罗龙的犄角':"Farosh’s Horn",'毅力胡萝卜':'Endura Carrot',
+    '左纳乌能源':'Zonai Charge','星星碎片':'Star Fragment','大容量电池':'Big Battery'
+  };
+  const notes={
+    Hateno_CoolGuy:['先询问阿伊比的喜好，回去告诉万作，然后收集 10 只速速青蛙交给他。哈特诺村的井里可以找到青蛙。',
+      'Ask about Ivee’s preferences, report back to Manny, then bring him 10 Hot-Footed Frogs from the wells in Hateno Village.'],
+    TreasureOfLamda_DuelPeak:['记下双子山北边洞窟的顶棚图案，到南边洞窟按图案把石头放在机关板上。',
+      'Note the ceiling pattern in Dueling Peaks North Cave and arrange the stones accordingly in the South Cave.'],
+    AisyaRescue:['在托卢玛沙丘救出艾夏后，回格鲁德小镇的珠宝店找她领取布料。',
+      'Rescue Isha in the Toruma Dunes, then return to her jewelry shop in Gerudo Town for the fabric.'],
+    CreateArmor:['从东部储水湖的漩涡进入古代卓拉祭殿，在底部通往祭殿下方的洞穴深处开启宝箱。',
+      'Enter the Ancient Zora Waterworks through the East Reservoir Lake whirlpool. Open the chest deep in the cave below.'],
+    Createshinguard:['前往空中的鱼鳞飞舞之岛，从鱼身侧面的洞口进入岛内取宝箱。',
+      'Find the hidden entrance on the side of Floating Scales Island and open the chest inside.'],
+    TreasureOfLamda_Dream:['踩下古代石柱群高处的机关进入洞窟。开箱后，阅读旁边的石碑获得下一处线索。',
+      'Step on the switch atop a pillar at the Ancient Columns. Open the chest in the cave and read the nearby tablet.'],
+    TreasureOfLamda_Dream2:['把竞技场遗迹内的双手剑装到空手的士兵雕像上，进入洞窟开箱。阅读旁边的石碑获得下一处线索。',
+      'Place the claymore in the hands of the unarmed statue in the Coliseum Ruins. Enter the cave and read the tablet beside the chest.'],
+    TreasureOfLamda_Dream3:['正午在雷之台地用原木延长南侧石柱的影子，让影子连到北侧石柱，进入洞窟开箱。',
+      'At noon, use joined logs to extend the southern pillar’s shadow to the northern pillar on Thundra Plateau. Enter the cave.'],
+    TreasureOfLamda_FierceDeity:hints['Gc-292'],
+    TreasureOfLamda_Gerudo:['用镜子把光反射到第八位英雄雕像胸口，进入洞窟后用风扇吹开沙堆取宝箱。',
+      'Reflect light onto the Eighth Heroine statue’s chest, then blow away the sand inside the cave.'],
+    Goron_MiniGame_Tutorial_03:['完成「速射矿车游戏！」后到死亡之山挑战超高难度赛道。卡贝塔提供木箭，称霸全部赛道后可领取鼓隆英杰的布料。',
+      'After the Quickshot Course, head to Death Mountain. Arrows are supplied for the challenge. Clear all courses for the Goron-Champion Fabric.'],
+    Hebra_SkyRingChallenge:['在飞行训练场限时穿过光环。布料和紫卢比分属不同奖励分支。',
+      'Fly through the rings at the Flight Range within the time limit. The fabric and Purple Rupee come from separate reward branches.'],
+    Raise_GoddesStatue:['在勇气、力量、智慧之泉分别献上费罗龙、奥尔龙、聂尔龙的鳞片。完成后回忘却神殿向母亲女神像祈祷。',
+      'Offer Farosh’s, Dinraal’s and Naydra’s scales at the springs of Courage, Power and Wisdom respectively. Return to the Mother Goddess Statue in the Forgotten Temple.'],
+    Uotori_WhiteLineGame:['在沃托里村海湾找回装有衬衫的铁宝箱，与基兹塔一起回报父亲。任务发放一星款（防御 5），Gc-854 装的是基础款（防御 3）。',
+      'Retrieve the sunken chest in Lurelin Bay and report back with Zuta. The quest awards the ★ shirt (5 defense). Gc-854 holds the base shirt (3 defense).'],
+    BlindRuinsTreasure:['调查四座石碑并完成解谜。布料来自石碑事件，具体领取分支待实测。暗室宝箱另有奖励。',
+      'Solve the four tablet puzzles. The fabric comes from a tablet event, with the exact branch unverified. The hidden chamber has a separate chest.']
+  };
+  const starts={
+    Goron_MiniGame_Tutorial_03:['到死亡之山山顶与卡贝塔对话。','Speak to the course attendant at the summit of Death Mountain.'],
+    Hebra_SkyRingChallenge:['在飞行训练场与卡昂对话。','Talk to Kaneli at the Flight Range.'],
+    TreasureOfLamda_Dream:['阅读记载古代石柱群线索的石碑。','Read the clue pointing to the Ancient Columns.'],
+    TreasureOfLamda_Dream2:['阅读古代石柱群的洞窟内的石碑。','Read the tablet in Ancient Columns Cave.'],
+    TreasureOfLamda_Dream3:['阅读竞技场遗迹的洞窟内的石碑。','Read the tablet in Coliseum Ruins Cave.']
+  };
+  const springs={Courage:['费罗龙','Farosh'],Power:['奥尔龙','Dinraal'],Wisdom:['聂尔龙','Naydra']};
+  const sourceNotes={BlindRuinsTreasure:'Gc-044',EightHeroStatues_After:'Gc-691'};
+  const uncertain=new Set(['HorseInnChallenge007','NowInTheVillageOfLurelin']);
   for (const task of TOTK_TASK_PLAN) {
-    const guide=TOTK_QUESTS_GUIDE[task.key], g=task.guide;
-    if (!g || !guide) continue;
-    if (rewards[task.key]) {
-      const numbers=rewards[task.key];
-      g.reward=guide.reward_zh=numbers.map(no=>boxes.get(no).drop_zh);
-      guide.reward_en=g.reward.map(n=>dict[n] || n);
-      if (task.key==='TreasureOfLamda_FierceDeity') {
-        g.note=guide.note_zh=hints['Gc-292'][0];
-        guide.note_en=hints['Gc-292'][1];
-      } else if (task.key.startsWith('TreasureOfLamda_')) {
-        g.note=guide.note_zh=(g.note || '').replace(/汀空的(衣服|头巾|裤子)/g,g.reward[0])+'（'+numbers[0]+'）';
-        guide.note_en=(guide.note_en || '').replace(/Tingle['’]s (Shirt|Hood|Tights)/g,guide.reward_en[0])+' ('+numbers[0]+')';
+    const key=task.key, guide=TOTK_QUESTS_GUIDE[key], g=task.guide;
+    // Some stock steps stop at the first inline color tag. Only append a
+    // continuation when that exact truncated ending is still present.
+    const text=q.stepText[key];
+    if (text) {
+      for (const step of task.stepsUI || []) {
+        const fix=text[step.name];
+        if (typeof fix==='string') step.text=fix;
+        else if (fix && step.text.endsWith(fix[0])) step.text+=fix[1];
       }
     }
-    const source=({BlindRuinsTreasure:'Gc-044',EightHeroStatues_After:'Gc-691'})[task.key];
+    const no=chests[key], spring=springs[key.replace(/^Raise_GoddesStatue_/,'')];
+    if (!g || !guide || !(no || spring || eventRewards[key] || sourceNotes[key] || uncertain.has(key))) continue;
+    if (titles[key]) {
+      task.name=task.rawName=guide.name_zh='拉姆达的财宝 '+titles[key][0];
+      guide.name_en='Misko’s Treasure: '+titles[key][1];
+      dict[task.name]=guide.name_en;
+    }
+    if (starts[key]) [g.start,guide.start_en]=starts[key];
+    if (notes[key]) [g.note,guide.note_en]=notes[key];
+    if (spring) {
+      g.start='调查'+task.name+'。';
+      g.note='先去忘却神殿查看倒下的母亲女神像，再回到泉水前献上'+spring[0]+'的鳞片。';
+      guide.note_en='Inspect the fallen Mother Goddess Statue in the Forgotten Temple, then offer '+spring[1]+'’s Scale at this spring.';
+    }
+    if (eventRewards[key]) g.reward=eventRewards[key].map(v=>typeof v==='number' ? byId.get(v).name : v);
+    if (no) g.reward=[boxes.get(no).drop_zh];
+    if (uncertain.has(key)) {
+      g.reward=['待实测'];
+      g.note+=' 事件检查星星碎片的背包容量，实际发放物品待确认。';
+      guide.note_en+=' The event checks capacity for a Star Fragment. Actual reward unverified.';
+    }
+    const source=no || sourceNotes[key];
+    const loot=source && boxes.get(source).drop_zh;
+    const translate=zh=>english[zh] || dict[zh] || zh;
     if (source) {
-      g.note=guide.note_zh=(g.note || '')+'\n'+source+' · '+boxes.get(source).drop_zh;
-      guide.note_en=(guide.note_en || '')+'\n'+source+' · '+dict[boxes.get(source).drop_zh];
+      g.note+='\n'+source+' · '+loot;
+      guide.note_en+='\n'+source+' · '+translate(loot);
+    }
+    function correct(text) {
+      if (!text) return text;
+      if (spring) return text.replace(/爪子?/g,'鳞片');
+      if (key==='Hebra_SkyRingChallenge') return text.replace('卡尔加岭鸟望台·卡昂','飞行训练场·卡昂');
+      if (key==='CreateArmor') return text.replace(/一件卓拉护胫/g,'一顶卓拉头盔').replace(/卓拉护胫/g,'卓拉头盔').replace('卓拉铠甲·优娜','友好之证·优娜');
+      if (key==='Createshinguard') return text.replace(/头盔/g,'护胫');
+      if (key==='TreasureOfLamda_FierceDeity') return text.replace(/鬼神帽子/g,'异次元恶灵头盔').replace(/鬼神服/g,'异次元恶灵铠甲')
+        .replace(/鬼神靴/g,'异次元恶灵护胫').replace(/鬼神大剑/g,loot).replace(/鬼神/g,'恶灵')
+        .replace('遗存阿卡莱的红色堡垒之顶的卧房','阿卡莱红色堡垒的卧房下方').replace('阿卡莱堡垒迹','阿卡莱堡垒遗迹');
+      if (key==='TreasureOfLambda') return text.replace(/火焰裤子/g,loot).replace(/鬼神装备/g,'恶灵装备');
+      if (key==='Raise_GoddesStatue') return text.replace(/天空的白刃剑/g,'海利亚盾').replace(/爪子?/g,'鳞片');
+      if (key==='Uotori_WhiteLineGame') return text.replace('水下宝箱·蓝色大虾衬衫','水下宝箱·基础款 Gc-854');
+      if (source) return text.replace(/神兽兵装·(?:梅德|鲁达尼亚|娜波力斯|露塔)|织梦之勇者(?:服|裤子|面具)|汀空的(?:衣服|头巾|裤子)|黄昏之大剑/g,loot);
+      return text;
+    }
+    for (const s of [...(task.steps || []),...(task.stepsUI || [])]) s.text=correct(s.text);
+    for (const p of task.flowPts || []) p.note=correct(p.note);
+    if (key==='TreasureOfLamda_Dream2') g.deliver='把士兵双手剑装到空手的士兵雕像上。';
+    guide.start_zh=g.start=correct(g.start);
+    guide.note_zh=g.note=correct(g.note);
+    guide.reward_zh=g.reward;
+    guide.reward_en=uncertain.has(key) ? ['Unverified'] : g.reward.map(translate);
+    if (g.deliver) guide.deliver_zh=g.deliver=correct(g.deliver);
+    if (task.raw) Object.assign(task.raw,{'开启任务':g.start,'注意事项':g.note,'任务奖励':g.reward.join('、')});
+    if (key==='TreasureOfLambda') {
+      g.unlocks=g.unlocks.map(correct);
+      if (task.raw) task.raw['解锁任务']=g.unlocks.join('、');
+      for (const row of task.unlockList || []) row.reqName=correct(row.reqName);
     }
   }
 
@@ -454,7 +698,7 @@
       const mats = step.mats.map(m => (l ? m.en || m.zh : m.zh)+' ×'+m.n);
       const source = step.stars!=null ? [step.stars+(l?' rupees':' 卢比'),...mats].join(' · ') :
         (q.cursed.some(i => local(i,0)===a.name) ? ['魔人像兑换','Bargainer Statue trade'] :
-        a.key==='Armor_175_Upper' ? ['一星取得方式待确认','First upgrade unconfirmed'] : ['萨格诺防具店兑换','Cece’s shop'])[l];
+        a.key==='Armor_175_Upper' ? ['沃托里村任务「爸爸的蓝色衬衫」','Dad’s Blue Shirt in Lurelin Village'] : ['萨格诺防具店兑换','Cece’s shop'])[l];
       line(box,'★'+step.lv+' · '+source);
     }
   }

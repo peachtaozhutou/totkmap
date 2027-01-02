@@ -35,3 +35,30 @@ for flag in flags:
 assert summary([*flags,0x1debe051])==(base+4,chests+1)
 assert summary([*flags,0x1debe051],False)==summary([],False)
 print('PASS independent flags, manual D-5, fabric fallback and vanilla isolation')
+
+# Clear only the in-memory test data. An already owned cloth in the player's
+# pouch would otherwise hide an incorrect IsGet binding.
+rewards = {
+    0xf4b333f4:2777, 0xecdaad78:2876, 0x73c55d50:19400001, 0x718d9c2e:19400002,
+    0xee635f51:19400003, 0x7e383b1d:19400004, 0xeaa13886:19400005, 0x721e37ce:19400006,
+    0x94bb2272:19400007, 0xd1ab6f10:19400008, 0x794202f5:19400009, 0xda5a7389:19400010,
+    0xa7b9ea5c:19400011, 0x431d2f8e:19400012
+}
+blank = bytearray(len(original))
+end = max(offsets.values())+4
+blank[:end+8] = original[:end+8]
+for pos in offsets.values():
+    struct.pack_into('<I', blank, pos, 0)
+struct.pack_into('<I', blank, end+4, 1100000)
+def reward_hits(flag, quest):
+    sample = blank.copy()
+    struct.pack_into('<I', sample, offsets[flag], 1)
+    args = [helper] + (['--quest'] if quest else [])
+    return set(json.loads(subprocess.check_output(args, input=sample))['doneIds'])
+for flag,mid in rewards.items():
+    hits = reward_hits(flag, True)
+    assert hits == {str(mid)}, (hex(flag), mid, hits)
+assert reward_hits(0x73c55d50, False) == {'2777'}
+assert reward_hits(0x718d9c2e, False) == {'2876'}
+assert not reward_hits(0x431d2f8e, False)
+print('PASS 14 isolated event rewards and original fabric bindings')

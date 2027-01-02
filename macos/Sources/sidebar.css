@@ -21,3 +21,34 @@
   margin-inline: -16px;
   padding-inline: 16px;
 }
+
+/* Extra material icons keep their size at all panel widths. Long names wrap
+   in the available column, leaving the favorite and count tappable. */
+.quest-materials #panel:has(#materialPane:not(.hidden)) {
+  background-color: rgba(18, 21, 24, .96);
+}
+.quest-part-icon {
+  flex: none;
+  width: 23px;
+  height: 23px;
+  object-fit: contain;
+  margin-right: 5px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,.6));
+}
+#matList .mat-grid:has(.quest-part-icon) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+}
+#matList .mat-item:has(.quest-part-icon) {
+  min-height: 29px;
+  height: auto;
+  padding: 2px 0;
+}
+#matList .mat-item:has(.quest-part-icon) .mat-item-name {
+  white-space: normal;
+  line-height: 1.25;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.quest-materials #detailUsage { overflow-wrap: anywhere; }

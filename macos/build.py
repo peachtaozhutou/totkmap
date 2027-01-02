@@ -72,6 +72,66 @@ def patch_map(file,old,new,count=1):
     path.write_text(text.replace(old,new))
 for script in ('quest-data.js', 'quest-markers.js', 'quest-guide-data.js', 'quest-guide.js'):
     shutil.copyfile('Sources/'+script, res/'Map'/script)
+shutil.copyfile('Sources/quest-yiga.png',res/'Map/assets/icons/quest-yiga.png')
+patch_map('js/app.js', '    for (var did in cur.done) {',
+          '    window.questMergeYigaMarks?.(cur);\n    for (var did in cur.done) {')
+# Second Quest scene parts use the existing material panel, map clusters and
+# collection queue. Reserve the stock indices and keep stock UI unchanged.
+for icon in Path('Sources/quest-materials').glob('*.png'):
+    target=res/'Map/assets/materials'/icon.name
+    if target.exists(): raise ValueError('Duplicate material icon '+icon.name)
+    shutil.copyfile(icon,target)
+part_ui=Path('Sources/quest-material-ui.js').read_text()
+patch_map('js/app.js', "  state.matTab = 'explore';",
+          part_ui + "\n  MAT_CAT_ORDER = MAT_CAT_ORDER.concat(MATS.questCategories || []);\n  state.matTab = 'explore';")
+patch_map('js/app.js', '  state.matFavOnly = false;', '  importPartMarks();\n  state.matFavOnly = false;')
+# Use the same versioned URL in the panel, map, clusters and detail card.
+patch_map('js/app.js', "img: 'assets/materials/' + m.entry + '.png',",
+          "img: m.questIcon || 'assets/materials/' + m.entry + '.png',")
+patch_map('js/totk-map-engine.js', "var url = matKey ? ('assets/materials/' + matKey + '.png') : null;",
+          "var url = m.questIcon || (matKey ? ('assets/materials/' + matKey + '.png') : null);", 2)
+patch_map('js/app.js', "usage: usageFor(m),", "usage: m.questSpots ? partUsage(m,idx) : usageFor(m),")
+patch_map('js/app.js', "compendium: (window.TOTK_COMPENDIUM_URL ?", "compendium: (!m.questSpots && window.TOTK_COMPENDIUM_URL ?")
+patch_map('js/app.js', "html += '<span class=\"mat-item-name\">'", "html += partIcon(m) + '<span class=\"mat-item-name\">'")
+patch_map('js/app.js', """'<span class="sr-hist-ic">🌿</span>' +""",
+          """(partIcon(mat) || '<span class="sr-hist-ic">🌿</span>') +""")
+patch_map('js/app.js', """'<span class="sr-name">' + esc(dispNm)""",
+          """partIcon(m) + '<span class="sr-name">' + esc(dispNm)""")
+patch_map('js/app.js', 'if (m.cn.toLowerCase().indexOf(ql) >= 0 ||',
+          """if ((m.questSpots && (m.cat+' '+window.I18N.catOf(m.cat)+' '+window.TOTK_NAMES_EN[m.cn]).toLowerCase().includes(ql)) ||
+            m.cn.toLowerCase().indexOf(ql) >= 0 ||""")
+patch_map('js/app.js', "matEn + ' ' + (mat.cat || ''), ql",
+          "matEn + ' ' + (mat.cat || '') + (mat.questSpots ? ' '+window.TOTK_NAMES_EN[mat.cn] : ''), ql")
+patch_map('js/app.js', "        var mName = mObj ?", "        revealPart(mObj);\n        var mName = mObj ?")
+patch_map('js/app.js', "          var mName = window.I18N ? (window.I18N.nameOf(matById[mid].cn)",
+          "          revealPart(matById[mid]);\n          var mName = window.I18N ? (window.I18N.nameOf(matById[mid].cn)")
+patch_map('js/app.js', '    matById: function (mid)', '    matProgressKey: matProgressKey,\n    matById: function (mid)')
+patch_map('js/app.js', '    matCollect: function (mid, idx) {', '    matCollect: function (mid, idx, layer) {')
+patch_map('js/app.js', 'state.matCollected[mid] || []', 'state.matCollected[matProgressKey(mid, layer)] || []')
+patch_map('js/app.js', 'state.matCollected[mid] = arr', 'state.matCollected[matProgressKey(mid, layer)] = arr')
+patch_map('js/app.js', 'state.matCollected[mid];', 'state.matCollected[matProgressKey(mid)];')
+patch_map('js/app.js', 'state.matDone[mid]', 'state.matDone[matProgressKey(mid)]', 6)
+patch_map('js/app.js', 'if (nowOn && state.matDone[matProgressKey(mid)]) {',
+          'if (nowOn && !matById[mid]?.questSpots && !matById[mid]?.questItems?.[state.layer] && state.matDone[matProgressKey(mid)]) {')
+patch_map('js/mat-auto.js', 'st.matCollected[curMid]', 'st.matCollected[A.matProgressKey(curMid,layer)]')
+patch_map('js/mat-auto.js', 'st.matDone[curMid]', 'st.matDone[A.matProgressKey(curMid,layer)]')
+patch_map('js/mat-auto.js', 'st.matCollected[mid]', 'st.matCollected[A.matProgressKey(mid)]')
+patch_map('js/mat-auto.js', 'A.matCollect(current.mid, current.idx);', 'A.matCollect(current.mid, current.idx, lastLayer);', 2)
+for key in ('totkmap_mats_v1','totkmap_matfav_v1','totkmap_matdone_v1','totkmap_matcol_v1'):
+    patch_map('js/app.js', "= '"+key+"';", "= window.mapScope === 'quest' ? window.mapStorageKey('"+key+"') : '"+key+"';")
+patch_map('js/app.js','      showMatDetail(hit.m, hit.latlng, hit.idx, e);',
+          '''      if (chooseMaterial(hit,e)) return;
+      showMatDetail(hit.m, hit.latlng, hit.idx, e);''')
+# A material is drawn above an exploration pin. The visible part should get
+# its click even when a user left an exploration filter enabled underneath.
+patch_map('js/totk-map-engine.js','      for (var i = self._exploreLayers.length - 1; i >= 0; i--) {',
+          '''      if (root.mapScope === 'quest') {
+        for (var k = self._matLayers.length-1; k>=0; k--) {
+          var ml=self._matLayers[k];
+          if (ml.options.isActive() && ml._pickItem(spt.x,spt.y)?.m?.questSpots && ml._handleClick(spt,ev)) return;
+        }
+      }
+      for (var i = self._exploreLayers.length - 1; i >= 0; i--) {''')
 patch_map('index.html', '<script src="data/task-save.js',
           '<!--QUEST_POINTS-->\n<script src="data/task-save.js')
 patch_map('js/app.js', 'var total = (saveObj && saveObj.total) || PROGRESS_TOTALS[k] || 0;',
@@ -84,6 +144,10 @@ patch_map('js/app.js', 'chestPlace: chestPlace,',
 patch_map('js/save-parser.js', "c('古栗欧克', C.BOSSES_GLEEOKS_DEFEATED);",
           """c('古栗欧克', C.BOSSES_GLEEOKS_DEFEATED);
     if (window.mapScope === 'quest') out['古栗欧克'].total = 19;""")
+# The quest shirt and its base chest have distinct acquisition sources.
+patch_map('js/save-parser.js', '      var mk = markers[m];',
+          '''      var mk = markers[m];
+      if (mk && mk.questChestOnly) continue;''')
 patch_map('js/save-parser.js', '          if (hit) chestDone++;',
           '''          if (!hit && item.questGet && vb[item.questGet] !== undefined)
             hit = dv.getUint32(vb[item.questGet], true) === 1;

@@ -96,6 +96,25 @@ class Compatibility(unittest.TestCase):
             with self.assertRaises(ValueError): m.source(dict(info,MNGSourceCommit='49d35cd'))
             with self.assertRaises(ValueError): m.source(dict(info,CFBundleIdentifier=m.EDITION[2][0]))
 
+    def test_quest_overlay_identity(self):
+        root=self.game/'Contents/Resources/totk'
+        mod=root/'second-quest/manifest.tsv'
+        build=root/'extracted/tk2/romfs-patches/manifest.tsv'
+        name='UI/LayoutArchive/Common.Product.140.Nin_Ounce_NVN2.blarc.zs'
+        mod.parent.mkdir(parents=True)
+        build.parent.mkdir(parents=True)
+        mod.write_text(f'{name}\t1\tmod\tstock\n')
+        self.assertIsNone(m.quest_conflict(self.game))
+        build.write_text(f'{name}\t1\tbuild\tstock\n')
+        first=m.quest_conflict(self.game)
+        self.assertEqual(first[0],name)
+        mod.write_text(f'{name}\t1\tmodified\tstock\n')
+        self.assertNotEqual(first,m.quest_conflict(self.game))
+        mod.write_text(f'{name}\t1\tmerged\tbuild\n')
+        self.assertIsNone(m.quest_conflict(self.game))
+        mod.write_text(f'{name}\t1\tunknown\tother\n')
+        with self.assertRaises(ValueError): m.quest_conflict(self.game)
+
     def test_mismatched_source(self):
         repo=self.base/('a'*64)
         (repo/'games/totk').mkdir(parents=True)

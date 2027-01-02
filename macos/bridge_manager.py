@@ -1,5 +1,5 @@
 """Prepare an edition-specific local bridge without changing MNG or its game data."""
-import argparse, fcntl, os, plistlib, re, shutil, subprocess as sp, sys, tempfile
+import argparse, hashlib, fcntl, os, plistlib, re, shutil, subprocess as sp, sys, tempfile
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
@@ -93,6 +93,8 @@ def compile_bridge(src,work,n,log):
         # The separate bridge has its own identifier. Preserve the quest launcher branch.
         patch(work,'app/launcher.m','BOOL quest = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"org.macnativegames.totk2.secondquest"];',
               'BOOL quest = YES;')
+        patch(work,'app/launcher.m','if (quest) mods = [root stringByAppendingPathComponent:@"second-quest"];',
+              'if (quest) mods = [([NSBundle.mainBundle objectForInfoDictionaryKey:@"MapQuestMerge"] ? NSBundle.mainBundle.resourcePath : root) stringByAppendingPathComponent:@"second-quest"];')
         launcher=(work/'app/launcher.m').read_text()
         for required in ('@"SecondQuest"','@"second-quest"','if (quest) setenv("TOTK_CLOUD_SAVE_DIR", "0", 1)'):
             require(required in launcher,'第二探索的独立存档或模组接口已变化，停止构建。')
@@ -137,6 +139,52 @@ def game_icon(game,info):
     require(icon.is_file() and icon.resolve().parent==resources.resolve(),'找不到游戏图标。')
     return icon
 
+def quest_conflict(game):
+    """Detect two independent patches of the same stock archive."""
+    root=game/'Contents/Resources/totk'
+    base=root/'extracted/tk2/romfs-patches/manifest.tsv'
+    if not base.is_file(): return None
+    name='UI/LayoutArchive/Common.Product.140.Nin_Ounce_NVN2.blarc.zs'
+    mod=root/'second-quest/manifest.tsv'
+    def entry(path):
+        return next((r.split('\t') for r in path.read_text().splitlines() if r.startswith(name+'\t')),None)
+    a,b=entry(base),entry(mod)
+    if not a or not b or b[3]==a[2]: return None
+    require(b[3]==a[3],'第二探索 UI 补丁与游戏底包不匹配。')
+    return name,hashlib.sha256(base.read_bytes()+b'\0'+mod.read_bytes()).hexdigest()
+
+def merge_quest(game,info,target,name,log):
+    # Operate only on the staged bridge. MNG checks both archives against stock
+    # and rejects conflicting edits to the same member.
+    root=game/'Contents/Resources/totk'
+    mod=root/'second-quest'
+    romfs=root/'extracted/tk2/romfs'
+    require(sys.version_info>=(3,14),'合并第二探索界面补丁需要 Python 3.14。')
+    sys.path.insert(0,str(source(info)/'scripts'))
+    try:
+        import make_mod_manifest as m
+        merge_archive(m,romfs,mod,target,name,log)
+    except ImportError as error:
+        raise ValueError('MNG 合并工具不完整：'+str(error)) from error
+    finally:
+        sys.path.pop(0)
+
+def merge_archive(m,romfs,mod,target,name,log):
+    shutil.copytree(mod,target)
+    manifest=target/'manifest.tsv'
+    rows=manifest.read_text().splitlines()
+    i=next(i for i,line in enumerate(rows) if line.startswith(name+'\t'))
+    archive=target/name
+    require(hashlib.sha256(archive.read_bytes()).hexdigest()==rows[i].split('\t')[2],
+            '第二探索 UI 文件与模组清单不匹配。')
+    index=m.read_index(romfs/'runtime-index.bin',image_size=m.image_file(romfs).stat().st_size)
+    folder,patches=m.build_patches(romfs)
+    require(m.merge_build_patch(target,name,romfs,index,folder,patches[name]),'未生成合并后的界面文件。')
+    data=archive.read_bytes()
+    rows[i]='\t'.join((name,str(len(data)),hashlib.sha256(data).hexdigest(),patches[name]))
+    manifest.write_text('\n'.join(rows)+'\n')
+    print('Merged Second Quest UI with the MNG overlay:',name,file=log)
+
 def blueprint_tools(info,n):
     # Only the two paths required by settings_blueprints.h, not Launcher update metadata.
     return {key:info[key] for key in ('MNGBuildPython','MNGSourceRepo') if n==3 and info.get(key)}
@@ -145,9 +193,13 @@ def prepare(game,n,force,log):
     info=inspect(game,n)
     _,exe,_,name,identifier=EDITION[n]
     installed=OUT/name
+    merge=quest_conflict(game) if n==3 else None
     binary=None
     if not force and installed.is_dir():
         try:
+            if n==3:
+                require(metadata(installed).get('MapQuestMerge')==(merge[1] if merge else None),
+                        '第二探索补丁变化，需要重新适配。')
             verify(installed,game,info,n,log)
             icon=game_icon(game,info)
             current=installed/'Contents/Resources/Game.icns'
@@ -160,7 +212,8 @@ def prepare(game,n,force,log):
             binary=installed/'Contents/MacOS'/exe
         except (ValueError,OSError,sp.SubprocessError,plistlib.InvalidFileException):
             pass
-    with tempfile.TemporaryDirectory(prefix='build-',dir=OUT) as tmp:
+    cleanup = {'ignore_cleanup_errors': True} if sys.version_info >= (3, 10) else {}
+    with tempfile.TemporaryDirectory(prefix='.build-',dir=OUT,**cleanup) as tmp:
         folder=Path(tmp)
         if binary is None:
             src=source(info)
@@ -175,6 +228,10 @@ def prepare(game,n,force,log):
         b.update(blueprint_tools(info,n))
         b.update(CFBundleIdentifier=identifier,CFBundleName=name[:-4],CFBundleDisplayName=name[:-4],
                  MapBaseCommit=info['MNGSourceCommit'],MapGamePath=str(game),CFBundleIconFile='Game')
+        if merge:
+            merge_quest(game,info,dest/'Resources/second-quest',merge[0],log)
+            require(quest_conflict(game)==merge,'构建期间第二探索资源发生变化，请重试。')
+            b['MapQuestMerge']=merge[1]
         (dest/'Info.plist').write_bytes(plistlib.dumps(b))
         sp.run(['/usr/bin/codesign','--force','--sign','-',stage],check=True,stdout=log,stderr=log)
         verify(stage,game,info,n,log)

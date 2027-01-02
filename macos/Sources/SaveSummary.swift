@@ -21,7 +21,7 @@ func summarize() throws {
     if CommandLine.arguments.contains("--quest") {
         js.evaluateScript("window.mapScope = 'quest';")
         files += ["data/catalogs.js", "quest-data.js", "quest-markers.js",
-                  "quest-guide-data.js", "quest-guide.js"]
+                  "quest-guide-data.js", "quest-guide.js", "quest-forts.js"]
     }
     for file in files + ["js/save-parser.js", "js/dungeon-layer.js"] {
         let url = map.appendingPathComponent(file)
@@ -39,6 +39,7 @@ func summarize() throws {
           return JSON.stringify({
             counts: api.collect(p),
             doneIds: Object.keys(api.matchExploreDone(p, TOTK_EXPLORE_SAVE_MAP, TOTK_CHESTS_OFFICIAL)),
+            forts: p.forts,
             questDone: api.questDone(p, TOTK_TASK_SAVE),
             visitedLocations: api.collectLocationsVisited(p).visitedHashes,
             dungeonDone: TOTK_DUNGEON_LAYER.completionFromSave(p),

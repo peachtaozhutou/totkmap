@@ -30,7 +30,9 @@ assert {k for k in shared if k.isdigit()}==constructs | camps
 quest_shared = json.loads((s.root/'shared-ids-quest.json').read_text())
 removals = {k for k in quest_shared if k.startswith('remove:')}
 patrols = set(map(str,range(19800000,19800051)))
-equipment = set(quest_shared) - set(shared) - removals - extra_ids - patrols
+forts = {'fort:19900003','fort:19900004','fort:19900005'}
+assert forts=={k for k in quest_shared if k.startswith('fort:')}
+equipment = set(quest_shared) - set(shared) - removals - extra_ids - patrols - forts
 assert set(shared) | extra_ids | patrols <= set(quest_shared) and len(equipment)==42
 assert equipment.isdisjoint({'3936','8001','19100528'})  # Loose gear and ghosts
 assert len(removals)==1029 and {'remove:'+k for k in equipment|camps|extra_ids} <= removals
@@ -48,6 +50,7 @@ post(changes=dict.fromkeys(flux,True),status=400)
 post(changes={'19700668':True},status=400)
 post(changes={'19800000':True},status=400)
 post(changes={'19800049':True,'19800050':True},status=400)
+post(changes={'fort:19900003':True},status=400)
 post(changes={'remove:19700023':True},status=400)
 post(changes={'remove:19700668':True},status=400)
 post(seed=sorted(equipment),status=400)
@@ -155,7 +158,13 @@ window.addEventListener('load', async () => {
         throw Error('unexpected manual equipment set: '+actual);
     } else if (window.gearRemoval || window.mapRemovalKeys || EQUIPMENT_IDS.some(k=>allowed.has(k)))
       throw Error('equipment leaked into original');
-    const button=()=>document.getElementById(removal?'ecRemove':'ecDone');
+    const fort=pin.fortIndex!=null;
+    if (fort) {
+      // Both views receive a rescue-only save. A shared clearance then completes the pin.
+      const forts=Array.from({length:6},(_,i)=>({rescue:i===pin.fortIndex}));
+      TOTK_APP.applySaveSummary({counts:{},version:'test',forts,doneIds:[],questDone:{},visitedLocations:[],dungeonDone:{}});
+    }
+    const button=()=>fort?document.querySelector('button.fort-row'):document.getElementById(removal?'ecRemove':'ecDone');
     const marked=()=>removal?gearRemoval.has(id):!!TOTK.state.done[id];
     const wait=async fn=>{
       for(let i=0;i<120;i++){
@@ -166,13 +175,20 @@ window.addEventListener('load', async () => {
     };
     TOTK.switchLayer(pin.layer);
     TOTK.openDetail(pin,null);
-    const removable=mapScope==='quest' && pin.icon!=='quest-patrol.png';
+    const removable=mapScope==='quest' && pin.icon!=='quest-patrol.png' && !fort;
     if (!!document.getElementById('ecRemove')!==removable)
       throw Error('incorrect removal button visibility');
     const verify=done=>{
       const stored=JSON.parse(localStorage.getItem(mapStorageKey('totkmap_manual_profiles_v1')));
       const count=document.querySelector('[data-cat="'+pin.cat+'"] .cat-count').textContent;
       const total=TOTK_MARKERS.filter(m=>m.cat===pin.cat).length;
+      if (fort) {
+        if (marked()!==done || button().getAttribute('aria-pressed')!==String(done) ||
+            document.getElementById('ecDone').classList.contains('done')!==done ||
+            stored.profiles[stored.active].done[id] || (done && count!=='1/6'))
+          throw Error('inconsistent paired fort objective '+id);
+        return;
+      }
       if (pin.camp && (!!pin.camp.chest!==!!document.querySelector('.camp-reward') ||
           (pin.camp.chest && TOTK.state.done[pin.camp.chest.id]))) throw Error('camp affected chest');
       if (removal) {
@@ -206,7 +222,7 @@ window.addEventListener('load', async () => {
     await wait(()=>!marked() &&
       !Object.keys(JSON.parse(localStorage.getItem('map.'+mapScope+'.pending')||'{}')).length);
     verify(false);
-    webkit.messageHandlers.mapStatus.postMessage({error:'PASS card '+(removal?'remove:':'')+id});
+    webkit.messageHandlers.mapStatus.postMessage({error:'PASS card '+(fort?'fort:':removal?'remove:':'')+id});
   } catch(e) { webkit.messageHandlers.mapStatus.postMessage({error:'FAILED '+String(e)}); }
   webkit.messageHandlers.mapStatus.postMessage({editorVerified:true});
 });
@@ -220,6 +236,7 @@ cases=[(version,first,'19700023') for version,first in [(2,True),(1,False),(3,Tr
 cases.extend([(3,False,'19700668'),(3,True,'remove:19700023'),(3,False,'remove:19700668')])
 cases.extend([(3,True,'19800000'),(3,False,'19800007')])
 cases.extend([(3,True,'19800049'),(3,False,'19800050')])
+cases.extend([(3,True,'fort:19900003'),(3,False,'fort:19900004'),(3,True,'fort:19900005')])
 cases.extend([(3,True,'remove:2054'),(3,False,'remove:19100528')])
 cases.extend([(3,True,'2054'),(3,False,'2113'),(3,True,'3952'),(3,False,'2486')])
 for s.edition,mac_first,pin_id in cases:
@@ -250,7 +267,8 @@ for s.edition,mac_first,pin_id in cases:
 manual = camps | extra_ids | equipment | patrols
 assert post('quest',seed=sorted(manual))['values']=={**dict.fromkeys(manual,True),pin_id:False}
 assert post('quest',changes=dict.fromkeys(equipment,True))['values']==dict.fromkeys(manual,True)
-for excluded in ['3936','8001','19100528','c_621','remove:8001','remove:2480','remove:c_621','19700889','remove:19700889']:
+for excluded in ['3936','8001','19100528','c_621','remove:8001','remove:2480','remove:c_621','19700889','remove:19700889',
+                 'fort:19900002','fort:19900001','19900003','19900002']:
     post('quest',changes={excluded:True},status=400)
 assert len(json.dumps(dict(scope='quest',seed=[],changes=dict.fromkeys(quest_shared,False)),separators=(',',':'))) < 65536
 assert post('quest',seed=quest_shared,changes=dict.fromkeys(quest_shared,False))['values']==dict.fromkeys(quest_shared,False)

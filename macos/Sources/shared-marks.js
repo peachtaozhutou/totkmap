@@ -26,10 +26,12 @@
   const markerIDs = window.mapSharedMarkerIDs;
   const markers = new Set(markerIDs);
   const removalKeys = new Set(window.mapRemovalKeys);
+  const fortKeys = new Set(window.mapFortKeys);
   // Do not let a retired marker or removal key block the rest of the queue.
   for (const id of Object.keys(pending)) {
     if (/^\d+$/.test(id) && !markers.has(id)) delete pending[id];
     if (id.startsWith('remove:') && !removalKeys.has(id)) delete pending[id];
+    if (id.startsWith('fort:') && !fortKeys.has(id)) delete pending[id];
   }
   let seed=[];
   function mark(id, value) {
@@ -46,6 +48,9 @@
     },
     marker(id,value) {
       if (markers.has(String(id))) mark(String(id),value);
+    },
+    fort(key,value) {
+      if (fortKeys.has(key)) mark(key,value);
     },
     removal(id,value) {
       const key='remove:'+id;
@@ -74,6 +79,7 @@
       persist();
       seed=[];
       const merged={...data.values,...pending};
+      window.questForts?.apply(merged);
       window.gearRemoval?.apply(merged);
       VoiceMemories.applyShared(merged);
       TOTK_APP.applySharedMarkers(markerIDs,merged);
@@ -83,6 +89,7 @@
     if (Object.keys(pending).length && Date.now()>=retry) sync();
   }
   document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{
+    window.questForts?.apply(pending);
     window.gearRemoval?.apply(pending);
     seed=VoiceMemories.getData().filter(it=>VoiceMemories.isDone(it.id)).map(it=>it.id);
     seed.push(...TOTK_APP.manualMarkerIDs(markerIDs));

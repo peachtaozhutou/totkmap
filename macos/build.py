@@ -101,7 +101,8 @@ loose_ids=[str(row[0]) for row in points if row[1]=='散落装备']
 removal_keys=['remove:'+i for i in equipment_ids+loose_ids+camps+quest_camps]
 assert len(loose_ids)==98 and len(set(removal_keys))==140+len(camps)+len(quest_camps)
 (res/'Map/shared-ids.json').write_text(json.dumps(shared_ids))
-(res/'Map/shared-ids-quest.json').write_text(json.dumps(shared_ids+quest_manual+removal_keys))
+fort_keys=['fort:19900003','fort:19900004','fort:19900005']
+(res/'Map/shared-ids-quest.json').write_text(json.dumps(shared_ids+quest_manual+removal_keys+fort_keys))
 shutil.copyfile('Sources/shared-marks.js',res/'Map/shared-marks.js')
 def patch_map(file,old,new,count=1):
     path=res/'Map'/file
@@ -109,10 +110,12 @@ def patch_map(file,old,new,count=1):
     if text.count(old)!=count: raise RuntimeError('Unexpected '+file+': '+old)
     path.write_text(text.replace(old,new))
 for script in ('quest-data.js', 'quest-markers.js', 'quest-guide-data.js', 'quest-guide.js', 'gear-removal.js',
-               'camp-data.js', 'camp-markers.js'):
+               'camp-data.js', 'camp-markers.js', 'quest-forts.js'):
     shutil.copyfile('Sources/'+script, res/'Map'/script)
 shutil.copyfile('Sources/quest-yiga.png',res/'Map/assets/icons/quest-yiga.png')
 shutil.copyfile('Sources/quest-patrol.png',res/'Map/assets/icons/quest-patrol.png')
+for icon in ('quest-fort.png','quest-rescue.png'):
+    shutil.copyfile('Sources/'+icon,res/'Map/assets/icons'/icon)
 (res/'Map/quest-patrols.js').write_text('window.questPatrolData = '+patrol_data+';\n'+
                                        Path('Sources/quest-patrols.js').read_text())
 shutil.copyfile('Sources/monster-camp.png',res/'Map/assets/icons/monster-camp.png')
@@ -143,7 +146,22 @@ patch_map('js/app.js', 'if (list.indexOf(c.id) >= 0) state.selected[c.id] = true
 patch_map('js/app.js', '          bindSelected();\n          saveJson(LS_SELECTED, state.selectedByLayer);',
           '          selectDefault();\n          saveJson(LS_SELECTED, state.selectedByLayer);')
 patch_map('js/app.js', '    for (var did in cur.done) {',
-          '    window.questMergeYigaMarks?.(cur);\n    for (var did in cur.done) {')
+          '    window.questMergeYigaMarks?.(cur);\n    window.questForts?.merge(set,src);\n    for (var did in cur.done) {')
+# Partial fortress objectives are independent of the map's completed marker IDs.
+patch_map('js/save-parser.js','    var map = getExploreMap(exploreMap);',
+          '''    var map = getExploreMap(exploreMap);
+    if (window.questForts) parsed.forts = window.questForts.read(hval, out);''')
+patch_map('js/app.js','    applyProgressDone(Object.keys(pd || {}));',
+          '''    window.questForts?.load(parsed.forts);
+    applyProgressDone(Object.keys(pd || {}));''')
+patch_map('js/app.js','if (state.saveDone && state.saveDone[tid]) cur.undone[tid] = true;',
+          'if (state.saveDone?.[tid] || window.questForts?.combined(tid)) cur.undone[tid] = true;')
+patch_map('js/app.js','    refreshOpenCard: refreshOpenCard,',
+          '''    refreshOpenCard: refreshOpenCard,
+    refreshFortMarks: function() { refreshAfterDoneChange(false); },''')
+patch_map('js/app.js',"    var ecPrev = $('ecPrev'), ecNext = $('ecNext');",
+          """    if (m.fortIndex != null && !opts.custom) window.questForts.bindDone(m,btnDone,getActiveManualProfile(),isEn);
+    var ecPrev = $('ecPrev'), ecNext = $('ecNext');""")
 # Second Quest scene parts use the existing material panel, map clusters and
 # collection queue. Reserve the stock indices and keep stock UI unchanged.
 for icon in Path('Sources/quest-materials').glob('*.png'):
@@ -224,6 +242,7 @@ patch_map('js/save-parser.js', '          if (hit) chestDone++;',
           if (hit) chestDone++;''')
 patch_map('js/app.js', '      bindArmorEnhance(aeBox);',
           """      if (m.camp) window.campCard(aeBox, m, isEn);
+      else if (m.fortIndex != null) window.questForts.card(aeBox, m, isEn);
       else if (window.questCard) window.questCard(aeBox, m, isEn);
       bindArmorEnhance(aeBox);""")
 patch_map('js/app.js', '      noteRaw = swLines;',
@@ -262,6 +281,7 @@ patch_map('index.html','<head>',"""<head>
 if (window.mapScope==="quest") {
   window.mapSharedMarkerIDs.push(..."""+json.dumps(quest_manual)+""");
   window.mapRemovalKeys="""+json.dumps(removal_keys)+""";
+  window.mapFortKeys="""+json.dumps(fort_keys)+""";
 }</script>
 <script src="shared-marks.js"></script>""")
 # Count a crossed-out pin once, even if it also has a completion checkmark.
@@ -330,6 +350,7 @@ appjs.write_text(source[:start]+r"""  function applySaveSummary(data) {
     serverSaveSlot = m ? m[1] : '';
     saveJson(LS_SAVE, {version: data.version, progress: state.save,
                        worldXP: state.worldXP, visitedLocations: state.visitedLocations});
+    window.questForts?.load(data.forts);
     applyProgressDone(data.doneIds);
     window.TaskDone?.applySave(data.questDone);
     window.TOTK_DUNGEON_LAYER?.applyCompletion(data.dungeonDone);

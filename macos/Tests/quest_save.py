@@ -62,3 +62,33 @@ assert reward_hits(0x73c55d50, False) == {'2777'}
 assert reward_hits(0x718d9c2e, False) == {'2876'}
 assert not reward_hits(0x431d2f8e, False)
 print('PASS 14 isolated event rewards and original fabric bindings')
+
+# Use the independently verified GameData keys, not a copy of the JS matcher.
+rescue = [0x0d75cdae,0x1fd56330,0x247bcaba,0x0e5eba3b,0x89f542f5]
+leaders = [0xdbf644cf,0x6d458f5d,0x41b0f2d5]
+hebra, zora, fort_clear = 0x19ec0c0f,0x162ae2d5,0xb2a543b0
+def forts(changes, expected, quest=True):
+    sample = blank.copy()
+    for flag,value in changes.items():
+        struct.pack_into('<I',sample,offsets[flag],value)
+    reply = json.loads(subprocess.check_output([helper]+(['--quest'] if quest else []),input=sample))
+    tasks = {name for h,name in [(hebra,'MercenaryChallenge_Hateru'),(zora,'Zora_Enemy_hunt')]
+             if changes.get(h)==0x4c0a63f4}
+    assert set(reply['doneIds']) == tasks | {str(19900000+i) for i in expected}, reply['doneIds']
+    assert ('forts' in reply)==quest
+    return reply.get('forts')
+
+for i,flag in enumerate(rescue,1):
+    rows = forts({flag:1}, [1] if i==1 else [])
+    assert [j for j,r in enumerate(rows) if r.get('rescue')]==[i]
+    assert not any(r.get('clear') or r.get('leader') for r in rows)
+partial = forts({hebra:0x100c9065,zora:0x1cbd80c1,0x47d9f1a6:1,0x5d398944:1,0xaac7bbe3:1},[])
+assert not any(any(r.values()) for r in partial)
+assert forts({fort_clear:1},[])[2] == dict(rescue=False,clear=True)
+forts({rescue[1]:1,fort_clear:1},[2])
+forts({hebra:0x374586c1,zora:0x8e965eda,rescue[1]:1},[0,2])
+completed = {**dict.fromkeys(rescue+leaders,1),hebra:0x4c0a63f4,zora:0x4c0a63f4}
+rows = forts(completed,[0,1,2])
+assert rows[3:]==[dict(leader=True,rescue=True)]*3
+forts(completed,[],False)
+print('PASS 5 Hino rescues, 2 fort tasks, partial clears, 3 leader hints and original scope')

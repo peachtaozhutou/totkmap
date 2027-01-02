@@ -67,7 +67,11 @@ def waitNew(previous):
         if pos.get('sharedGen') not in (None,previous):
             result=get('/completion')
             assert result.pop('gen')==pos['sharedGen']
-            assert set(result)=={'counts','doneIds','questDone','visitedLocations','dungeonDone','worldXP','version'}
+            fields={'counts','doneIds','questDone','visitedLocations','dungeonDone','worldXP','version'}
+            if s.edition==3:
+                fields.add('forts')
+                assert len(result['forts'])==6
+            assert set(result)==fields
             return pos['sharedGen'],result,time.monotonic()-start
         time.sleep(.08)
     raise AssertionError('no new snapshot')

@@ -467,7 +467,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     data = data.replace(b'__MARK_SCOPE__', markScope().encode())
                     if edition == 3:
                         scripts = ('quest-data', 'quest-markers', 'quest-guide-data', 'quest-guide',
-                                   'quest-patrols', 'gear-removal')
+                                   'quest-patrols', 'quest-forts', 'gear-removal')
                         data = data.replace(b'<!--QUEST_POINTS-->', ''.join(
                             f'<script src="{name}.js"></script>' for name in scripts).encode())
             return self.reply(data, mime=mime,cache=path.startswith(('/tiles_obj/','/assets/')))

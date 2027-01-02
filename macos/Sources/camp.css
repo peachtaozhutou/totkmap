@@ -48,3 +48,26 @@
 .camp-loot { margin-top: 6px; }
 .camp-loot b { color: #ffdb94; font-size: 13px; }
 .camp-note { font-size: 11px; color: #aec4bb; margin: 5px 0 2px; }
+.fort-panel { display: grid; gap: 5px; margin-top: 8px; }
+.fort-coords { font-size: 12px; color: #ffd9a0; font-variant-numeric: tabular-nums; }
+.fort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 1px solid #a8dcc528;
+  border-radius: 6px;
+  color: #e0ece8;
+  background: #a8dcc50a;
+  font: 12px/1.4 -apple-system, sans-serif;
+}
+.fort-row b { white-space: nowrap; color: #bdcac5; }
+.fort-panel button { cursor: pointer; min-height: 38px; border-color: #846d40; background: #f4ca7110; }
+.fort-panel button b { color: #ffdb94; }
+.fort-panel button:hover { background: #f4ca7122; }
+.fort-panel small { color: #b6cbc4; }
+.fort-panel .complete b { color: #87eac1; }

@@ -23,10 +23,11 @@
   const queueKey=prefix+'pending';
   try { pending=JSON.parse(localStorage.getItem(queueKey) || '{}'); } catch {}
   const persist=()=>{try { localStorage.setItem(queueKey,JSON.stringify(pending)); } catch {}};
-  const constructs = window.mapConstructIDs;
+  const markerIDs = window.mapSharedMarkerIDs;
+  const markers = new Set(markerIDs);
   // Ignore queued numeric IDs that no longer participate in manual sync.
   for (const id of Object.keys(pending)) {
-    if (/^\d+$/.test(id) && !constructs.includes(id)) delete pending[id];
+    if (/^\d+$/.test(id) && !markers.has(id)) delete pending[id];
   }
   let seed=[];
   function mark(id, value) {
@@ -41,8 +42,8 @@
       persist();
       sync();
     },
-    construct(id,value) {
-      if (constructs.includes(String(id))) mark(String(id),value);
+    marker(id,value) {
+      if (markers.has(String(id))) mark(String(id),value);
     },
     poll(p) {
       if (p && p.marksRev !== undefined && (p.marksRev !== rev || Object.keys(pending).length)) sync();
@@ -65,7 +66,7 @@
       seed=[];
       const merged={...data.values,...pending};
       VoiceMemories.applyShared(merged);
-      TOTK_APP.applyConstructs(constructs,merged);
+      TOTK_APP.applySharedMarkers(markerIDs,merged);
       rev=data.rev;
     } catch { retry=Date.now()+1500; }
     finally { busy=false; }
@@ -73,7 +74,7 @@
   }
   document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{
     seed=VoiceMemories.getData().filter(it=>VoiceMemories.isDone(it.id)).map(it=>it.id);
-    seed.push(...TOTK_APP.manualConstructs(constructs));
+    seed.push(...TOTK_APP.manualMarkerIDs(markerIDs));
     ready=true;
     sync();
   },0));

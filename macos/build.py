@@ -62,8 +62,12 @@ index=(res/'Map/index.html').read_text()
 if index.count('src="data/construct_save_map.js')!=1 or not (res/'Map/data/construct_save_map.js').is_file():
     raise ValueError('Expected one upstream construct save map')
 constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像-')]
-assert constructs and memories
-(res/'Map/shared-ids.json').write_text(json.dumps(constructs+[m['id'] for m in memories]))
+# Both editions use the same camp IDs. Only share the pins, never the chests
+# linked from their cards. Keep the browser and service allowlists identical.
+camps=list(json.loads(Path('Sources/camp-groups.json').read_text()))
+manual_ids=constructs+camps
+assert constructs and camps and memories and len(set(manual_ids))==len(manual_ids)
+(res/'Map/shared-ids.json').write_text(json.dumps(manual_ids+[m['id'] for m in memories]))
 shutil.copyfile('Sources/shared-marks.js',res/'Map/shared-marks.js')
 def patch_map(file,old,new,count=1):
     path=res/'Map'/file
@@ -213,7 +217,7 @@ patch_map(editor,'通过本机 totknavi 安全写回游戏存档（自动备份 
 patch_map('save-edit/editor.html','totknavi 读取','读取当前存档')
 patch_map('save-edit/editor.html','通过本机 totknavi 安全写回游戏存档（自动备份 + 双目录同步）','退出游戏后确认写回，自动备份原存档')
 patch_map('index.html','<head>',"""<head>
-<script>window.mapScope="__MARK_SCOPE__";window.mapConstructIDs="""+json.dumps(constructs)+""";</script>
+<script>window.mapScope="__MARK_SCOPE__";window.mapSharedMarkerIDs="""+json.dumps(manual_ids)+""";</script>
 <script src="shared-marks.js"></script>""")
 # Separate the upstream dungeon calculation from its rendering and storage side effects.
 dungeon='js/dungeon-layer.js'
@@ -291,13 +295,17 @@ patch_map(vm,'    setDone: setDone,',"""    setDone: setDone,
       if (currentItem && ui.card) renderCardContent();
     },""")
 patch_map('js/app.js','  function setMarkerDoneState(doneId, isDone) {',"""  function setMarkerDoneState(doneId, isDone, fromPeer) {
-    if (!fromPeer) window.sharedMarks?.construct(doneId,isDone);""")
+    if (!fromPeer) window.sharedMarks?.marker(doneId,isDone);""")
+# The initial merge can update hundreds of camps. Apply the entire batch to
+# the active profile before saving it and redrawing the map and open card once.
+patch_map('js/app.js', '    rebuildMergedDone();\n    if (Array.isArray(MARKERS)) {',
+          '    if (fromPeer) return;\n    rebuildMergedDone();\n    if (Array.isArray(MARKERS)) {')
 patch_map('js/app.js','    setMarkerDoneState: setMarkerDoneState,',"""    setMarkerDoneState: setMarkerDoneState,
-    manualConstructs: function(ids) {
+    manualMarkerIDs: function(ids) {
       var profile = getActiveManualProfile();
       return ids.filter(function(id) { return profile.done[id] && !profile.undone[id]; });
     },
-    applyConstructs: function(ids,values) {
+    applySharedMarkers: function(ids,values) {
       var changed=false;
       ids.forEach(function(id) {
         if (typeof values[id] !== 'boolean' || !!state.done[id]===values[id]) return;

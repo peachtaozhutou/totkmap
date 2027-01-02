@@ -22,6 +22,10 @@ camps = {str(site[0]) for site in sites}
 assert len(camps)==len(sites)==668
 shared = json.loads((s.root/'shared-ids.json').read_text())
 assert {k for k in shared if k.isdigit()}==constructs | camps
+quest_shared = json.loads((s.root/'shared-ids-quest.json').read_text())
+equipment = set(quest_shared) - set(shared)
+assert set(shared) < set(quest_shared) and len(equipment)==42
+assert equipment.isdisjoint({'3936','8001','19100528'})  # Loose gear and ghosts
 
 def post(scope='original',token=s.sharing,status=200,**body):
     conn = http.client.HTTPConnection(*phone.server_address,timeout=3)
@@ -33,7 +37,8 @@ def post(scope='original',token=s.sharing,status=200,**body):
 post(token='invalid',status=403)
 post(changes=dict.fromkeys(flux,True),status=400)
 post(changes={'19700668':True},status=400)
-(s.support/'shared-marks-original.json').write_text(json.dumps({'rev':1,'values':{'3013':True,'8771':True}}))
+post(seed=sorted(equipment),status=400)
+(s.support/'shared-marks-original.json').write_text(json.dumps({'rev':1,'values':{'3013':True,'8771':True,'2054':True}}))
 assert post()['values']=={'8771':True}
 post(changes={'69':True},status=400)
 post(scope='quest',status=403)
@@ -102,32 +107,50 @@ print('PASS 58 ordinary constructs, 35 Flux Constructs excluded and mapped to sa
 
 # Exercise the actual card button on both sides, with save sync disabled.
 # Completion must refresh a card that is already open and survive re-pairing.
-class CampProbe(s.Handler):
+class CardProbe(s.Handler):
     def reply(self,body,code=200,mime='application/json',headers=None,cache=False):
         if self.path == '/shared-marks.js' and not self.local:
             body=body.replace(b"location.hostname !== '127.0.0.1'",b'true')
+        if self.path.startswith('/js/app.js') and pin_id=='2113':
+            # Both views must start on Sky. A late initial Surface preference
+            # from the other view would close the open card during the test.
+            body=b"localStorage.setItem('totkmap_layer_v1','20');\n"+body
         if self.path == '/desktop.js':
-            body+=b"""
+            body+="""
 window.addEventListener('load', async () => {
   try {
-    const first=FIRST, pin=TOTK_MARKERS.find(m=>m.id===19700023), id=pin.id;
+    const first=FIRST, pin=TOTK_MARKERS.find(m=>m.id===PIN_ID), id=pin.id;
+    const allowed=new Set(window.mapSharedMarkerIDs);
+    if (mapScope==='quest') {
+      // Compare the packaged list to the actual post-overlay categories and bindings.
+      const cats=TOTK_CATALOGS.filter(c=>c.groupCn==='装备' && ['武器','弓与箭','盾牌'].includes(c.name));
+      const linked=new Set(Object.values(TOTK_CHEST_TO_EQUIP).flat().map(String));
+      const save=TOTK_EXPLORE_SAVE_MAP;
+      const manual=TOTK_MARKERS.filter(m=>cats.some(c=>c.id===m.cat) &&
+        !save.weapons[m.id] && !save.questRewards[m.id] && !linked.has(String(m.id)));
+      const actual=manual.map(m=>String(m.id)).sort();
+      if (JSON.stringify(actual)!==JSON.stringify(EQUIPMENT_IDS) ||
+          actual.some(k=>!allowed.has(k)) || [...linked].some(k=>allowed.has(k)))
+        throw Error('unexpected manual equipment set: '+actual);
+    } else if (EQUIPMENT_IDS.some(k=>allowed.has(k))) throw Error('equipment leaked into original');
     const button=()=>document.getElementById('ecDone');
     const wait=async fn=>{
       for(let i=0;i<120;i++){
         if(fn()) return;
         await new Promise(resolve=>setTimeout(resolve,100));
       }
-      throw Error('timed out waiting for camp change');
+      throw Error('timed out waiting for marker '+id);
     };
     TOTK.switchLayer(pin.layer);
     TOTK.openDetail(pin,null);
     const verify=done=>{
       const stored=JSON.parse(localStorage.getItem(mapStorageKey('totkmap_manual_profiles_v1')));
-      const count=document.querySelector('[data-cat="23018"] .cat-count').textContent;
+      const count=document.querySelector('[data-cat="'+pin.cat+'"] .cat-count').textContent;
+      const total=TOTK_MARKERS.filter(m=>m.cat===pin.cat).length;
       if (!!TOTK.state.done[id]!==done || button().classList.contains('done')!==done ||
-          !!stored.profiles[stored.active].done[id]!==done || TOTK.state.done[pin.camp.chest.id] ||
-          !document.querySelector('.camp-reward') || (done && count!=='1/232')) {
-        throw Error('inconsistent camp, card, profile or chest: '+count);
+          !!stored.profiles[stored.active].done[id]!==done || (done && count!=='1/'+total) ||
+          (pin.camp && (TOTK.state.done[pin.camp.chest.id] || !document.querySelector('.camp-reward')))) {
+        throw Error('inconsistent marker, card, profile or chest: '+id+' '+count);
       }
     };
     if(first) button().click();
@@ -137,22 +160,25 @@ window.addEventListener('load', async () => {
     await wait(()=>!TOTK.state.done[id] &&
       !Object.keys(JSON.parse(localStorage.getItem('map.'+mapScope+'.pending')||'{}')).length);
     verify(false);
-    webkit.messageHandlers.mapStatus.postMessage({error:'PASS camp card'});
+    webkit.messageHandlers.mapStatus.postMessage({error:'PASS card '+id});
   } catch(e) { webkit.messageHandlers.mapStatus.postMessage({error:'FAILED '+String(e)}); }
   webkit.messageHandlers.mapStatus.postMessage({editorVerified:true});
 });
-""".replace(b'FIRST',b'true' if self.local==mac_first else b'false')
+""".encode().replace(b'FIRST',b'true' if self.local==mac_first else b'false').replace(
+                b'PIN_ID',pin_id.encode()).replace(b'EQUIPMENT_IDS',json.dumps(sorted(equipment)).encode())
         return super().reply(body,code,mime,headers,cache)
 
-for s.edition,mac_first in [(2,True),(1,False),(3,True),(3,False)]:
+cases=[(version,first,'19700023') for version,first in [(2,True),(1,False),(3,True),(3,False)]]
+cases.extend([(3,True,'2054'),(3,False,'2113'),(3,True,'3952'),(3,False,'2486')])
+for s.edition,mac_first,pin_id in cases:
     s.markStores.clear()
     s.displayPrefs.clear()
-    s.support=Path(tmp.name)/('camp'+str(s.edition)+str(mac_first))
+    s.support=Path(tmp.name)/(pin_id+str(s.edition)+str(mac_first))
     s.support.mkdir()
     clients=[]
     try:
         for server,token,role in [(s.localServer,s.secret,'main'),(phone,s.sharing,'phone')]:
-            server.RequestHandlerClass=CampProbe
+            server.RequestHandlerClass=CardProbe
             p=subprocess.Popen(['out/webtest',role],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
             clients.append(p)
             p.stdin.write(f'http://127.0.0.1:{server.server_port}/pair/{token}\n')
@@ -160,17 +186,21 @@ for s.edition,mac_first in [(2,True),(1,False),(3,True),(3,False)]:
         for p in clients:
             p.wait(timeout=20)
             output=p.stdout.read()
-            assert p.returncode==0 and 'PASS camp card' in output,output
+            assert p.returncode==0 and 'PASS card '+pin_id in output,output
     finally:
         for p in clients:
             if p.poll() is None: p.terminate()
             p.wait()
     s.markStores.clear()
-    assert post(s.markScope(),seed=['19700023'])=={'rev':2,'values':{'19700023':False}}
-    print('PASS paired camp card',s.edition,'Mac first' if mac_first else 'phone first',flush=True)
+    assert post(s.markScope(),seed=[pin_id])=={'rev':2,'values':{pin_id:False}}
+    print('PASS paired card',pin_id,s.edition,'Mac first' if mac_first else 'phone first',flush=True)
 
-assert post('quest',seed=sorted(camps))['values']=={**dict.fromkeys(camps,True),'19700023':False}
-assert post('quest',seed=shared,changes=dict.fromkeys(shared,False))['values']==dict.fromkeys(shared,False)
+assert post('quest',seed=sorted(camps|equipment))['values']=={**dict.fromkeys(camps|equipment,True),pin_id:False}
+assert post('quest',changes=dict.fromkeys(equipment,True))['values']==dict.fromkeys(camps|equipment,True)
+for excluded in ['3936','8001','19100528','c_621']:
+    post('quest',changes={excluded:True},status=400)
+assert post('quest',seed=quest_shared,changes=dict.fromkeys(quest_shared,False))['values']==dict.fromkeys(quest_shared,False)
 s.edition=2
+post(changes={'2054':True},status=400)
 assert post()['values']=={}
-print('PASS full camp import, explicit undo, request size and edition isolation')
+print('PASS full camp and equipment import, explicit undo, request size and edition isolation')

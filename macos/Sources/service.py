@@ -264,7 +264,7 @@ def startSaveWorker():
 markLock = threading.Lock()
 markStores = {}
 displayPrefs = {}
-markIDs = None
+markIDs = {}
 
 def markScope():
     return 'quest' if edition == 3 else 'original'
@@ -274,18 +274,19 @@ def markState(scope):
         path = support / ('shared-marks-' + scope + '.json')
         data = json.loads(path.read_text()) if path.exists() else {'rev':0,'values':{}}
         # Ignore marks saved by releases with a wider sync scope.
-        data['values'] = {k:v for k,v in data['values'].items() if k in markIDs}
+        data['values'] = {k:v for k,v in data['values'].items() if k in markIDs[scope]}
         markStores[scope] = data
     return markStores[scope]
 
 def mergeMarks(scope, body):
-    global markIDs
-    if markIDs is None:
-        markIDs = set(json.loads((root/'shared-ids.json').read_text()))
+    if scope not in markIDs:
+        filename = 'shared-ids-quest.json' if scope == 'quest' else 'shared-ids.json'
+        markIDs[scope] = set(json.loads((root/filename).read_text()))
+    allowed = markIDs[scope]
     seed, changes = body.get('seed', []), body.get('changes', {})
     if (not isinstance(seed,list) or not isinstance(changes,dict)
-            or any(k not in markIDs for k in seed)
-            or any(k not in markIDs or type(v) is not bool for k,v in changes.items())):
+            or any(k not in allowed for k in seed)
+            or any(k not in allowed or type(v) is not bool for k,v in changes.items())):
         raise ValueError()
     previous = markState(scope)
     values = dict(previous['values'])

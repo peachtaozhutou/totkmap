@@ -66,8 +66,23 @@ constructs=[str(m['id']) for m in markers if m.get('full','').startswith('魔像
 # linked from their cards. Keep the browser and service allowlists identical.
 camps=list(json.loads(Path('Sources/camp-groups.json').read_text()))
 manual_ids=constructs+camps
-assert constructs and camps and memories and len(set(manual_ids))==len(manual_ids)
-(res/'Map/shared-ids.json').write_text(json.dumps(manual_ids+[m['id'] for m in memories]))
+# Only these Second Quest pins are manual. The same IDs occur in the
+# original map, and the quest overlay reassigns some other IDs to chests.
+quest_equipment={
+    76: [2054,2487,2501,2563,2768,3330,3423,3604,3617,3621,3635,3997,4026,
+         8701,8702,8703,8704,8705,8706,8707,8708,8709,8710,8711],
+    121: [2113],  # Sky weapons
+    77: [2491,3328,3632,3911,3952,3954,3956,3957,3960,3964,3968,3988,3990,4040],
+    78: [2486,2556,3131],
+}
+marker_cats={m['id']:m['cat'] for m in markers}
+assert all(marker_cats.get(i)==cat for cat,ids in quest_equipment.items() for i in ids)
+equipment_ids=[str(i) for ids in quest_equipment.values() for i in ids]
+assert constructs and camps and memories and len(equipment_ids)==42
+assert len(set(manual_ids+equipment_ids))==len(manual_ids)+len(equipment_ids)
+shared_ids=manual_ids+[m['id'] for m in memories]
+(res/'Map/shared-ids.json').write_text(json.dumps(shared_ids))
+(res/'Map/shared-ids-quest.json').write_text(json.dumps(shared_ids+equipment_ids))
 shutil.copyfile('Sources/shared-marks.js',res/'Map/shared-marks.js')
 def patch_map(file,old,new,count=1):
     path=res/'Map'/file
@@ -217,7 +232,8 @@ patch_map(editor,'通过本机 totknavi 安全写回游戏存档（自动备份 
 patch_map('save-edit/editor.html','totknavi 读取','读取当前存档')
 patch_map('save-edit/editor.html','通过本机 totknavi 安全写回游戏存档（自动备份 + 双目录同步）','退出游戏后确认写回，自动备份原存档')
 patch_map('index.html','<head>',"""<head>
-<script>window.mapScope="__MARK_SCOPE__";window.mapSharedMarkerIDs="""+json.dumps(manual_ids)+""";</script>
+<script>window.mapScope="__MARK_SCOPE__";window.mapSharedMarkerIDs="""+json.dumps(manual_ids)+""";
+if (window.mapScope==="quest") window.mapSharedMarkerIDs.push(..."""+json.dumps(equipment_ids)+""");</script>
 <script src="shared-marks.js"></script>""")
 # Separate the upstream dungeon calculation from its rendering and storage side effects.
 dungeon='js/dungeon-layer.js'
